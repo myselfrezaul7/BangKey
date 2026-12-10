@@ -1,7 +1,10 @@
 import React, { useState, useMemo } from 'react';
-import { Search, X, BookOpen, Lightbulb, Check, Sparkles } from 'lucide-react';
+import { Search, X, BookOpen, Lightbulb, Check, Sparkles, CircleHelp } from 'lucide-react';
 import { JuktobornoItem, ThemeConfig } from '../types';
 import { JUKTOBORNO_LIST } from '../data/juktobornoData';
+import { GlassWorkspaceDialog } from './GlassWorkspaceDialog';
+import { GlassSelect } from './liquid-glass/glass-select';
+import { GlassPopover, GlassPopoverContent, GlassPopoverDescription, GlassPopoverTitle, GlassPopoverTrigger } from './liquid-glass/glass-popover';
 
 interface JuktobornoDrawerProps {
   isOpen: boolean;
@@ -48,16 +51,12 @@ export const JuktobornoDrawer: React.FC<JuktobornoDrawerProps> = ({
     setTimeout(() => setCopiedEquation(null), 1800);
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div
-      id="juktoborno-modal-overlay"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/50 backdrop-blur-xs transition-opacity"
-    >
+    <GlassWorkspaceDialog open={isOpen} onClose={onClose} labelledBy="juktoborno-dialog-title" widthClass="!w-[min(42rem,calc(100vw-1rem))]">
       <div
         id="juktoborno-modal"
-        className="w-full max-w-2xl max-h-[85vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
+        tabIndex={-1}
+        className="workspace-dialog w-full max-w-2xl max-h-[85vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
         style={{
           backgroundColor: theme.windowBg,
           borderColor: theme.keyBorder,
@@ -85,7 +84,7 @@ export const JuktobornoDrawer: React.FC<JuktobornoDrawerProps> = ({
               <BookOpen className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="font-bold text-sm font-bangla">যুক্তবর্ণ সহায়িকা ও গঠন নির্দেশিকা</h2>
+              <h2 id="juktoborno-dialog-title" className="font-bold text-sm font-bangla">যুক্তবর্ণ সহায়িকা ও গঠন নির্দেশিকা</h2>
               <p className="text-xs" style={{ color: theme.keySubText }}>
                 সহজে যুক্তবর্ণ লিখুন ও কীবোর্ড সূত্র জানুন
               </p>
@@ -94,6 +93,8 @@ export const JuktobornoDrawer: React.FC<JuktobornoDrawerProps> = ({
 
           <button
             onClick={onClose}
+            aria-label="যুক্তবর্ণ সহায়ক বন্ধ করুন"
+            title="যুক্তবর্ণ সহায়ক বন্ধ করুন"
             className="p-1 rounded-md transition-colors hover:opacity-75"
             style={{ color: theme.keySubText }}
           >
@@ -119,39 +120,43 @@ export const JuktobornoDrawer: React.FC<JuktobornoDrawerProps> = ({
 
         {/* Search & Categories */}
         <div className="px-5 pt-3 pb-2 flex flex-col gap-2.5">
-          <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-2.5 opacity-50" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder="যুক্তবর্ণ বা ফোনেটিক খুঁজুন (যেমন: kkh, জ্ঞ, শ্চ, যুদ্ধ)..."
-              className="w-full pl-9 pr-4 py-2 rounded-lg text-sm border outline-none font-bangla transition-all"
-              style={{
-                backgroundColor: theme.cardBg,
-                borderColor: theme.keyBorder,
-                color: theme.keyText,
-              }}
-            />
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="w-4 h-4 absolute left-3 top-2.5 opacity-50" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="যুক্তবর্ণ বা ফোনেটিক খুঁজুন (যেমন: kkh, জ্ঞ, শ্চ, যুদ্ধ)..."
+                className="w-full pl-9 pr-4 py-2 rounded-lg text-sm border outline-none font-bangla transition-all"
+                style={{
+                  backgroundColor: theme.cardBg,
+                  borderColor: theme.keyBorder,
+                  color: theme.keyText,
+                }}
+              />
+            </div>
+            <GlassPopover tempo="default">
+              <GlassPopoverTrigger className="!h-9 !w-9 !px-0" aria-label="যুক্তবর্ণ খোঁজার টিপস" title="যুক্তবর্ণ খোঁজার টিপস">
+                <CircleHelp aria-hidden="true" />
+              </GlassPopoverTrigger>
+              <GlassPopoverContent over="edge" side="bottom" className="w-80 max-w-[calc(100vw-2rem)]">
+                <GlassPopoverTitle>দ্রুত খোঁজার টিপস</GlassPopoverTitle>
+                <GlassPopoverDescription>
+                  যুক্তবর্ণের চিহ্ন, ফোনেটিক সূত্র বা উদাহরণ শব্দ লিখুন। কোনো ফল বেছে নিলে সেটি সরাসরি লেখায় বসবে।
+                </GlassPopoverDescription>
+              </GlassPopoverContent>
+            </GlassPopover>
           </div>
 
-          {/* Category Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            {categories.map(cat => (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className="px-3 py-1 rounded-full text-xs font-bangla font-medium transition-all shrink-0 cursor-pointer"
-                style={{
-                  backgroundColor: selectedCategory === cat ? theme.accentColor : theme.cardBg,
-                  color: selectedCategory === cat ? theme.accentText : theme.keySubText,
-                  border: `1px solid ${theme.keyBorder}`,
-                }}
-              >
-                {cat === 'all' ? 'সবগুলো' : cat}
-              </button>
-            ))}
-          </div>
+          <GlassSelect
+            label="বিভাগ"
+            value={selectedCategory}
+            onValueChange={value => { if (value) setSelectedCategory(value); }}
+            options={categories.map(cat => ({ value: cat, label: cat === 'all' ? 'সবগুলো' : cat }))}
+            tempo="default"
+            className="w-full sm:max-w-56"
+          />
         </div>
 
         {/* Juktoborno Grid List */}
@@ -233,6 +238,6 @@ export const JuktobornoDrawer: React.FC<JuktobornoDrawerProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </GlassWorkspaceDialog>
   );
 };

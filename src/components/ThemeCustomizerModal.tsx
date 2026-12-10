@@ -3,6 +3,10 @@ import { X, Check, Sliders, Palette, Volume2, Type, Laptop, Layout, Maximize } f
 import { KeyboardScale, ThemeConfig, WindowWidth } from '../types';
 import { THEME_PRESETS } from '../data/themes';
 import { PWAInstallButton } from './PWAInstallButton';
+import { Switch } from './liquid-glass/controls/Switch';
+import { GlassWorkspaceDialog } from './GlassWorkspaceDialog';
+import { GlassSelect } from './liquid-glass/glass-select';
+import { GlassTabs } from './liquid-glass/glass-tabs';
 
 interface ThemeCustomizerModalProps {
   isOpen: boolean;
@@ -45,16 +49,12 @@ export const ThemeCustomizerModal: React.FC<ThemeCustomizerModalProps> = ({
   windowWidth = 'standard',
   onChangeWindowWidth,
 }) => {
-  if (!isOpen) return null;
-
   return (
-    <div
-      id="theme-modal-overlay"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-150"
-    >
+    <GlassWorkspaceDialog open={isOpen} onClose={onClose} labelledBy="theme-dialog-title" widthClass="!w-[min(32rem,calc(100vw-1rem))]">
       <div
         id="theme-customizer-dialog"
-        className="w-full max-w-lg max-h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
+        tabIndex={-1}
+        className="workspace-dialog w-full max-w-lg max-h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
         style={{
           backgroundColor: activeTheme.windowBg,
           borderColor: activeTheme.keyBorder,
@@ -82,7 +82,7 @@ export const ThemeCustomizerModal: React.FC<ThemeCustomizerModalProps> = ({
               <Sliders className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold">কীবোর্ড সেটিংস ও ফ্লেক্সিবিলিটি</h2>
+              <h2 id="theme-dialog-title" className="text-sm font-semibold">কীবোর্ড সেটিংস ও ফ্লেক্সিবিলিটি</h2>
               <p className="text-[11px] opacity-70" style={{ color: activeTheme.keySubText }}>
                 আকার, আধুনিক থিম, অডিও এবং ল্যাপটপ ইনস্টলেশন
               </p>
@@ -91,6 +91,8 @@ export const ThemeCustomizerModal: React.FC<ThemeCustomizerModalProps> = ({
 
           <button
             onClick={onClose}
+            aria-label="সেটিংস বন্ধ করুন"
+            title="সেটিংস বন্ধ করুন"
             className="p-1 rounded-lg opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -150,6 +152,18 @@ export const ThemeCustomizerModal: React.FC<ThemeCustomizerModalProps> = ({
             </div>
           )}
 
+          <div className="p-3.5 rounded-xl border flex items-center justify-between gap-4" style={{ backgroundColor: activeTheme.cardBg, borderColor: activeTheme.keyBorder }}>
+            <Switch
+              checked={showSubLabels}
+              onChange={onToggleSubLabels}
+              label="ফনেটিক ইঙ্গিত"
+              description="কীগুলোর নিচে ইংরেজি উচ্চারণ দেখান"
+              color={activeTheme.accentColor}
+              theme={activeTheme.category === 'windows' ? 'light' : 'dark'}
+              size="sm"
+            />
+          </div>
+
           {/* Window Width / Fluidity */}
           {onChangeWindowWidth && (
             <div
@@ -160,26 +174,18 @@ export const ThemeCustomizerModal: React.FC<ThemeCustomizerModalProps> = ({
                 <Maximize className="w-3.5 h-3.5" />
                 উইন্ডোর প্রস্থ (Window Width)
               </h3>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'compact', label: 'কমপ্যাক্ট (Compact)' },
-                  { id: 'standard', label: 'স্ট্যান্ডার্ড (Centered)' },
-                  { id: 'full', label: 'ফুল-স্ক্রিন (Full Width)' },
-                ].map(w => (
-                  <button
-                    key={w.id}
-                    onClick={() => onChangeWindowWidth(w.id as WindowWidth)}
-                    className="p-2 rounded-lg border text-center font-medium transition-all cursor-pointer"
-                    style={{
-                      backgroundColor: windowWidth === w.id ? activeTheme.accentColor : activeTheme.keyBg,
-                      color: windowWidth === w.id ? activeTheme.accentText : activeTheme.keyText,
-                      borderColor: activeTheme.keyBorder,
-                    }}
-                  >
-                    {w.label}
-                  </button>
-                ))}
-              </div>
+              <GlassSelect
+                label="প্রস্থ নির্বাচন"
+                value={windowWidth}
+                onValueChange={value => { if (value) onChangeWindowWidth(value as WindowWidth); }}
+                options={[
+                  { value: 'compact', label: 'কমপ্যাক্ট' },
+                  { value: 'standard', label: 'স্ট্যান্ডার্ড' },
+                  { value: 'wide', label: 'প্রশস্ত' },
+                  { value: 'full', label: 'পূর্ণ প্রস্থ' },
+                ]}
+                className="w-full"
+              />
             </div>
           )}
 
@@ -192,37 +198,25 @@ export const ThemeCustomizerModal: React.FC<ThemeCustomizerModalProps> = ({
               <Palette className="w-3.5 h-3.5" />
               আধুনিক ও মার্জিত থিম নির্বাচন
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {THEME_PRESETS.map(preset => {
-                const isSelected = activeTheme.id === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    onClick={() => onSelectTheme(preset)}
-                    className="flex items-center gap-2.5 p-2.5 rounded-lg border transition-all text-left cursor-pointer hover:opacity-90"
-                    style={{
-                      backgroundColor: preset.keyBg,
-                      color: preset.keyText,
-                      borderColor: isSelected ? preset.accentColor : activeTheme.keyBorder,
-                      outline: isSelected ? `2px solid ${preset.accentColor}` : 'none',
-                    }}
-                  >
-                    <div
-                      className="w-4 h-4 rounded-full shrink-0 flex items-center justify-center"
-                      style={{ backgroundColor: preset.accentColor }}
-                    >
-                      {isSelected && <Check className="w-2.5 h-2.5 text-white" />}
-                    </div>
-                    <div className="truncate">
-                      <p className="font-semibold text-xs truncate">{preset.name}</p>
-                      <p className="text-[10px] opacity-60">
-                        {preset.isGlass ? 'গ্লাস ফ্রস্ট' : 'মিনিমালিস্ট সলিড'}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            <GlassSelect
+              label="প্রিসেট নির্বাচন"
+              value={activeTheme.id}
+              onValueChange={value => {
+                const preset = THEME_PRESETS.find(item => item.id === value);
+                if (preset) onSelectTheme(preset);
+              }}
+              options={THEME_PRESETS.map(preset => ({
+                value: preset.id,
+                label: (
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span className="size-3.5 shrink-0 rounded-full" style={{ backgroundColor: preset.accentColor }} />
+                    <span className="truncate">{preset.name}</span>
+                    <span className="ml-auto text-[11px] opacity-55">{preset.isGlass ? 'গ্লাস' : 'সলিড'}</span>
+                  </span>
+                ),
+              }))}
+              className="w-full"
+            />
           </div>
 
           {/* Accent Color Picker */}
@@ -297,22 +291,18 @@ export const ThemeCustomizerModal: React.FC<ThemeCustomizerModalProps> = ({
               <Volume2 className="w-3.5 h-3.5" />
               কীপ্রেস অডিও ফিডব্যাক
             </h3>
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              {(['mechanical', 'soft', 'bubble'] as const).map(style => (
-                <button
-                  key={style}
-                  onClick={() => onChangeSoundStyle(style)}
-                  className="p-2 rounded-lg border capitalize text-center transition-all cursor-pointer"
-                  style={{
-                    backgroundColor: soundStyle === style ? activeTheme.accentColor : activeTheme.keyBg,
-                    color: soundStyle === style ? activeTheme.accentText : activeTheme.keyText,
-                    borderColor: activeTheme.keyBorder,
-                  }}
-                >
-                  {style === 'mechanical' ? 'মেকানিক্যাল' : style === 'soft' ? 'সফট মেমব্রেন' : 'বাবল সাউন্ড'}
-                </button>
-              ))}
-            </div>
+            <GlassTabs
+              aria-label="কীপ্রেস অডিও স্টাইল"
+              value={soundStyle}
+              onValueChange={onChangeSoundStyle}
+              size="sm"
+              className="w-full justify-between"
+              options={[
+                { value: 'mechanical', label: 'মেকানিক্যাল' },
+                { value: 'soft', label: 'সফট' },
+                { value: 'bubble', label: 'বাবল' },
+              ]}
+            />
           </div>
         </div>
 
@@ -336,6 +326,6 @@ export const ThemeCustomizerModal: React.FC<ThemeCustomizerModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </GlassWorkspaceDialog>
   );
 };

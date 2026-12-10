@@ -269,7 +269,7 @@ export const PredictionBar: React.FC<PredictionBarProps> = ({
         }}
       >
         <span
-          className="text-[11px] font-medium shrink-0 flex items-center gap-1"
+          className="text-[11px] font-medium shrink-0 flex items-center gap-1 whitespace-nowrap"
           style={{ color: theme.keySubText }}
         >
           <span
@@ -315,7 +315,7 @@ export const PredictionBar: React.FC<PredictionBarProps> = ({
             </button>
           ))
         ) : (
-          <span className="text-[11px] italic opacity-70" style={{ color: theme.keySubText }}>
+          <span className="text-[11px] italic opacity-70 whitespace-nowrap" style={{ color: theme.keySubText }}>
             কোনো বর্ণ টাইপ করলে স্বয়ংক্রিয় কার ও যুক্তবর্ণের পরামর্শ আসবে
           </span>
         )}

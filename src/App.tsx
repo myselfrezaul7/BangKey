@@ -24,6 +24,7 @@ import { THEME_PRESETS } from './data/themes';
 import { getContextualSuggestions } from './utils/predictionEngine';
 import { transliteratePhonetic } from './data/banglaPhonetic';
 import { playKeyClick } from './utils/audio';
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from './components/liquid-glass/glass-dialog';
 
 const DEFAULT_CUSTOM_DICTIONARY: CustomDictionaryEntry[] = [
   { id: '1', shortcut: 'asl', expansion: 'আসসালামু আলাইকুম', createdAt: Date.now() },
@@ -72,10 +73,16 @@ export default function App() {
   const [isEditorCollapsed, setIsEditorCollapsed] = useState<boolean>(false);
 
   // Keyboard configuration state
-  const [mode, setMode] = useState<KeyboardMode>('phonetic'); // Defaults to Gboard ABC -> বাংলা
-  const [isSoundEnabled, setIsSoundEnabled] = useState<boolean>(true);
-  const [soundStyle, setSoundStyle] = useState<'mechanical' | 'soft' | 'bubble'>('soft');
-  const [showSubLabels, setShowSubLabels] = useState<boolean>(true);
+  const [mode, setMode] = useState<KeyboardMode>(() => {
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('bangla_kb_mode') : null;
+    return saved === 'touch' || saved === 'national' ? saved : 'phonetic';
+  });
+  const [isSoundEnabled, setIsSoundEnabled] = useState<boolean>(() => typeof window === 'undefined' || localStorage.getItem('bangla_kb_sound') !== 'false');
+  const [soundStyle, setSoundStyle] = useState<'mechanical' | 'soft' | 'bubble'>(() => {
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('bangla_kb_sound_style') : null;
+    return saved === 'mechanical' || saved === 'bubble' ? saved : 'soft';
+  });
+  const [showSubLabels, setShowSubLabels] = useState<boolean>(() => typeof window === 'undefined' || localStorage.getItem('bangla_kb_sublabels') !== 'false');
   const [isDocked, setIsDocked] = useState<boolean>(false);
   const [isMinimized, setIsMinimized] = useState<boolean>(false);
   const [isMiniWidget, setIsMiniWidget] = useState<boolean>(false);
@@ -87,6 +94,7 @@ export default function App() {
   const [isDictionaryOpen, setIsDictionaryOpen] = useState<boolean>(false);
   const [isCardExportOpen, setIsCardExportOpen] = useState<boolean>(false);
   const [isPunctuationGuideOpen, setIsPunctuationGuideOpen] = useState<boolean>(false);
+  const [isClearConfirmOpen, setIsClearConfirmOpen] = useState<boolean>(false);
 
   // Smart Punctuation state: Auto-space after punctuation
   const [autoSpacePunctuation, setAutoSpacePunctuation] = useState<boolean>(() => {
@@ -140,6 +148,11 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('bangla_kb_scale', keyboardScale);
   }, [keyboardScale]);
+
+  useEffect(() => { localStorage.setItem('bangla_kb_mode', mode); }, [mode]);
+  useEffect(() => { localStorage.setItem('bangla_kb_sound', String(isSoundEnabled)); }, [isSoundEnabled]);
+  useEffect(() => { localStorage.setItem('bangla_kb_sound_style', soundStyle); }, [soundStyle]);
+  useEffect(() => { localStorage.setItem('bangla_kb_sublabels', String(showSubLabels)); }, [showSubLabels]);
 
   useEffect(() => {
     localStorage.setItem('bangla_kb_width', windowWidth);
@@ -573,25 +586,17 @@ export default function App() {
   };
 
   // Determine window max width according to flexibility selection
-  let widthClass = 'max-w-4xl';
-  if (isMiniWidget) {
-    widthClass = 'max-w-xl';
-  } else if (windowWidth === 'compact') {
-    widthClass = 'max-w-2xl';
-  } else if (windowWidth === 'wide') {
-    widthClass = 'max-w-6xl';
-  } else if (windowWidth === 'full') {
-    widthClass = 'max-w-full';
-  }
+  const workspaceMaxWidth = isMiniWidget ? '42rem' : windowWidth === 'compact' ? '56rem' : windowWidth === 'wide' ? '76rem' : windowWidth === 'full' ? '100%' : '86.25rem';
 
   return (
     <div
       id="bangla-keyboard-app"
-      className="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 md:p-6 transition-colors duration-200 relative font-sans overflow-x-hidden"
+      className="workspace-viewport transition-colors duration-200 relative font-sans"
       style={{
         backgroundColor: activeTheme.bgColor,
         color: activeTheme.keyText,
         fontFamily: "'Plus Jakarta Sans', sans-serif",
+        backgroundImage: `radial-gradient(ellipse at 18% 0%, ${activeTheme.accentColor}13, transparent 38%), radial-gradient(ellipse at 88% 100%, ${activeTheme.accentColor}0c, transparent 36%)`,
       }}
     >
       {/* Subtle modern neutral ambient vignette */}
@@ -609,10 +614,10 @@ export default function App() {
       {/* Main Keyboard Container */}
       <main
         id="windows-main-window"
-        className={`w-full rounded-2xl shadow-xl overflow-hidden border flex flex-col z-10 transition-all duration-200 ${widthClass} ${
-          isDocked ? 'fixed bottom-0 left-0 right-0 max-w-none rounded-none border-x-0 border-b-0' : ''
-        }`}
+        className="workspace-main z-10 transition-all duration-200"
+        data-docked={isDocked}
         style={{
+          maxWidth: workspaceMaxWidth,
           backgroundColor: activeTheme.windowBg,
           borderColor: activeTheme.keyBorder,
           backdropFilter: activeTheme.backdropBlur || 'none',
@@ -680,6 +685,7 @@ export default function App() {
             onCopyNotification={copiedText => setRecentClipboard(copiedText)}
             isCollapsed={isEditorCollapsed}
             onToggleCollapse={() => setIsEditorCollapsed(prev => !prev)}
+            onClearRequest={() => setIsClearConfirmOpen(true)}
           />
         )}
 
@@ -824,6 +830,18 @@ export default function App() {
 
       {/* PWA Offline Notification Indicator */}
       <OfflineIndicator />
+      <GlassDialog alert open={isClearConfirmOpen} onOpenChange={open => { if (!open) setIsClearConfirmOpen(false); }}>
+        <GlassDialogContent aria-labelledby="clear-dialog-title" aria-describedby="clear-dialog-description" style={{ color: activeTheme.keyText }}>
+          <GlassDialogTitle id="clear-dialog-title">সব লেখা মুছে দেবেন?</GlassDialogTitle>
+          <GlassDialogDescription id="clear-dialog-description" style={{ color: activeTheme.keySubText }}>
+            এই ডকুমেন্টের লেখা মুছে যাবে। পরে ফিরিয়ে আনার ব্যবস্থা নেই।
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>বাতিল</GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={() => { setText(''); setActiveBuffer(''); requestAnimationFrame(() => editorRef.current?.focus()); }}>সব মুছুন</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   );
 }

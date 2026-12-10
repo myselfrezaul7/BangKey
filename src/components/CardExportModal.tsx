@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Download, Copy, Check, Printer, X, Sparkles, Image as ImageIcon } from 'lucide-react';
 import { ThemeConfig } from '../types';
+import { GlassWorkspaceDialog } from './GlassWorkspaceDialog';
 
 interface CardExportModalProps {
   isOpen: boolean;
@@ -26,8 +27,6 @@ export const CardExportModal: React.FC<CardExportModalProps> = ({
   const [activeCardStyle, setActiveCardStyle] = useState(CARD_STYLES[0]);
   const [copied, setCopied] = useState(false);
   const cardRef = useRef<HTMLDivElement | null>(null);
-
-  if (!isOpen) return null;
 
   const handlePrint = () => {
     window.print();
@@ -119,21 +118,17 @@ export const CardExportModal: React.FC<CardExportModalProps> = ({
   };
 
   return (
-    <div
-      id="card-export-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-md transition-opacity animate-fadeIn"
-      onClick={onClose}
-    >
+    <GlassWorkspaceDialog open={isOpen} onClose={onClose} labelledBy="card-export-dialog-title" widthClass="!w-[min(36rem,calc(100vw-1rem))]">
       <div
         id="card-export-dialog"
-        className="w-full max-w-xl max-h-[92vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
+        tabIndex={-1}
+        className="workspace-dialog w-full max-w-xl max-h-[92vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
         style={{
           backgroundColor: theme.windowBg,
           borderColor: theme.keyBorder,
           backdropFilter: theme.backdropBlur || 'blur(28px)',
           color: theme.keyText,
         }}
-        onClick={e => e.stopPropagation()}
       >
         {/* Header */}
         <div
@@ -146,7 +141,7 @@ export const CardExportModal: React.FC<CardExportModalProps> = ({
           <div className="flex items-center gap-2">
             <ImageIcon className="w-5 h-5 text-sky-400" />
             <div>
-              <h3 className="font-semibold text-sm">বাংলা টাইপোগ্রাফি কার্ড এক্সপোর্টার</h3>
+              <h3 id="card-export-dialog-title" className="font-semibold text-sm">বাংলা টাইপোগ্রাফি কার্ড এক্সপোর্টার</h3>
               <p className="text-[11px] opacity-70" style={{ color: theme.keySubText }}>
                 আপনার লেখা বাংলা টেক্সট দিয়ে সুন্দর সোশ্যাল মিডিয়া কার্ড ও ছবি তৈরি করুন
               </p>
@@ -155,6 +150,8 @@ export const CardExportModal: React.FC<CardExportModalProps> = ({
 
           <button
             onClick={onClose}
+            aria-label="কার্ড এক্সপোর্ট বন্ধ করুন"
+            title="কার্ড এক্সপোর্ট বন্ধ করুন"
             className="p-1 rounded-lg transition-colors hover:opacity-75 cursor-pointer"
             style={{ color: theme.keySubText }}
           >
@@ -275,6 +272,6 @@ export const CardExportModal: React.FC<CardExportModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </GlassWorkspaceDialog>
   );
 };

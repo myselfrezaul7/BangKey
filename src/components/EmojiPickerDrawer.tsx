@@ -2,6 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { Search, X, Sparkles, Smile, Heart, Hand, Coins } from 'lucide-react';
 import { EmojiItem, ThemeConfig } from '../types';
 import { EMOJI_COLLECTION } from '../data/emojis';
+import { GlassWorkspaceDialog } from './GlassWorkspaceDialog';
+import { GlassTabs } from './liquid-glass/glass-tabs';
 
 interface EmojiPickerDrawerProps {
   isOpen: boolean;
@@ -46,17 +48,12 @@ export const EmojiPickerDrawer: React.FC<EmojiPickerDrawerProps> = ({
     return list;
   }, [activeCategory, searchQuery]);
 
-  if (!isOpen) return null;
-
   return (
-    <div
-      id="emoji-picker-overlay"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/50 backdrop-blur-xs transition-opacity animate-fadeIn"
-      onClick={onClose}
-    >
+    <GlassWorkspaceDialog open={isOpen} onClose={onClose} labelledBy="emoji-dialog-title" widthClass="!w-[min(28rem,calc(100vw-1rem))]">
       <div
         id="emoji-picker-dialog"
-        className="w-full max-w-md max-h-[85vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
+        tabIndex={-1}
+        className="workspace-dialog w-full max-w-md max-h-[85vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
         style={{
           backgroundColor: theme.windowBg,
           borderColor: theme.keyBorder,
@@ -67,7 +64,6 @@ export const EmojiPickerDrawer: React.FC<EmojiPickerDrawerProps> = ({
             : undefined,
           color: theme.keyText,
         }}
-        onClick={e => e.stopPropagation()}
       >
         {/* Header */}
         <div
@@ -80,7 +76,7 @@ export const EmojiPickerDrawer: React.FC<EmojiPickerDrawerProps> = ({
           <div className="flex items-center gap-2">
             <span className="text-xl">😊</span>
             <div>
-              <h3 className="font-semibold text-sm">ইমোজি ও বাংলা প্রতীক</h3>
+                <h3 id="emoji-dialog-title" className="font-semibold text-sm">ইমোজি ও বাংলা প্রতীক</h3>
               <p className="text-[11px] opacity-70" style={{ color: theme.keySubText }}>
                 বাংলা বা ইংরেজিতে সার্চ করুন (যেমন: হাসি, love, taka, দাঁড়ি)
               </p>
@@ -89,6 +85,8 @@ export const EmojiPickerDrawer: React.FC<EmojiPickerDrawerProps> = ({
 
           <button
             onClick={onClose}
+            aria-label="ইমোজি প্যানেল বন্ধ করুন"
+            title="ইমোজি প্যানেল বন্ধ করুন"
             className="p-1 rounded-lg transition-colors hover:opacity-75 cursor-pointer"
             style={{ color: theme.keySubText }}
           >
@@ -126,28 +124,20 @@ export const EmojiPickerDrawer: React.FC<EmojiPickerDrawerProps> = ({
           </div>
 
           {/* Category Tabs */}
-          <div className="flex items-center gap-1 mt-2.5 overflow-x-auto no-scrollbar py-0.5">
-            {categories.map(cat => {
-              const Icon = cat.icon;
-              const isActive = activeCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bangla transition-all shrink-0 cursor-pointer ${
-                    isActive ? 'font-semibold shadow-xs' : 'opacity-70 hover:opacity-100'
-                  }`}
-                  style={{
-                    backgroundColor: isActive ? theme.accentColor : theme.cardBg,
-                    color: isActive ? theme.accentText : theme.keyText,
-                    border: `1px solid ${isActive ? theme.accentColor : theme.keyBorder}`,
-                  }}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{cat.label}</span>
-                </button>
-              );
-            })}
+          <div className="mt-2.5 overflow-x-auto no-scrollbar py-0.5">
+            <GlassTabs
+              aria-label="ইমোজি বিভাগ"
+              value={activeCategory}
+              onValueChange={setActiveCategory}
+              size="sm"
+              className="max-w-full"
+              options={categories.map(cat => ({
+                value: cat.id,
+                icon: <cat.icon aria-hidden="true" />,
+                label: cat.id === 'bangla' ? 'বাংলা' : cat.label,
+                'aria-label': cat.label,
+              }))}
+            />
           </div>
         </div>
 
@@ -180,6 +170,6 @@ export const EmojiPickerDrawer: React.FC<EmojiPickerDrawerProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </GlassWorkspaceDialog>
   );
 };

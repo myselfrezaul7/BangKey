@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Check, Keyboard, Sparkles, BookOpen } from 'lucide-react';
 import { ThemeConfig } from '../types';
+import { GlassWorkspaceDialog } from './GlassWorkspaceDialog';
 
 interface PunctuationGuideModalProps {
   isOpen: boolean;
@@ -107,16 +108,12 @@ export const PunctuationGuideModal: React.FC<PunctuationGuideModalProps> = ({
   theme,
   onInsertSample,
 }) => {
-  if (!isOpen) return null;
-
   return (
-    <div
-      id="punctuation-guide-modal-overlay"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-150"
-    >
+    <GlassWorkspaceDialog open={isOpen} onClose={onClose} labelledBy="punctuation-guide-title" widthClass="!w-[min(36rem,calc(100vw-1rem))]">
       <div
         id="punctuation-guide-dialog"
-        className="w-full max-w-xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
+        tabIndex={-1}
+        className="workspace-dialog w-full max-w-xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
         style={{
           backgroundColor: theme.windowBg,
           borderColor: theme.keyBorder,
@@ -144,7 +141,7 @@ export const PunctuationGuideModal: React.FC<PunctuationGuideModalProps> = ({
               <BookOpen className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold">সহজ যতিচিহ্ন নির্দেশিকা (Punctuation)</h2>
+              <h2 id="punctuation-guide-title" className="text-sm font-semibold">সহজ যতিচিহ্ন নির্দেশিকা (Punctuation)</h2>
               <p className="text-[11px] opacity-70" style={{ color: theme.keySubText }}>
                 টাইপিংকে দ্বিগুণ দ্রুত ও নির্ভুল করার স্মার্ট যতিচিহ্ন নিয়ম
               </p>
@@ -153,6 +150,8 @@ export const PunctuationGuideModal: React.FC<PunctuationGuideModalProps> = ({
 
           <button
             onClick={onClose}
+            aria-label="যতিচিহ্ন নির্দেশিকা বন্ধ করুন"
+            title="যতিচিহ্ন নির্দেশিকা বন্ধ করুন"
             className="p-1 rounded-lg opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -256,6 +255,6 @@ export const PunctuationGuideModal: React.FC<PunctuationGuideModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </GlassWorkspaceDialog>
   );
 };

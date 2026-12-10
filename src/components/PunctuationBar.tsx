@@ -1,6 +1,7 @@
 import React from 'react';
-import { HelpCircle, Check, Sparkles } from 'lucide-react';
+import { HelpCircle, Sparkles } from 'lucide-react';
 import { ThemeConfig } from '../types';
+import { Switch } from './liquid-glass/controls/Switch';
 
 export interface PunctuationItem {
   id: string;
@@ -106,32 +107,9 @@ export const PunctuationBar: React.FC<PunctuationBarProps> = ({
       {/* Right Controls: Auto-Space Toggle & Guide Trigger */}
       <div className="flex items-center gap-1 shrink-0 ml-1">
         {/* Auto-space after punctuation toggle */}
-        <button
-          id="toggle-auto-space-btn"
-          onClick={onToggleAutoSpace}
-          title={
-            autoSpace
-              ? 'অটো-স্পেস চালু: যতিচিহ্নের পর স্বয়ংক্রিয় স্পেস বসবে'
-              : 'অটো-স্পেস বন্ধ: যতিচিহ্নের পর কোনো স্পেস বসবে না'
-          }
-          className={`h-7 px-2 rounded-lg text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer border ${
-            autoSpace ? 'opacity-100' : 'opacity-60 hover:opacity-100'
-          }`}
-          style={{
-            backgroundColor: autoSpace ? theme.actionKeyBg : theme.cardBg,
-            borderColor: autoSpace ? theme.accentColor : theme.keyBorder,
-            color: autoSpace ? (isGlass ? '#38bdf8' : theme.accentColor) : theme.keyText,
-          }}
-        >
-          <div
-            className={`w-3 h-3 rounded flex items-center justify-center text-[9px] ${
-              autoSpace ? 'bg-sky-500 text-white' : 'border border-current'
-            }`}
-          >
-            {autoSpace && <Check className="w-2.5 h-2.5" />}
-          </div>
-          <span className="hidden sm:inline">অটো-স্পেস</span>
-        </button>
+        <div id="toggle-auto-space-control" className="flex shrink-0 items-center rounded-xl border px-2 py-1" style={{ borderColor: theme.keyBorder, backgroundColor: theme.cardBg }} title={autoSpace ? 'যতিচিহ্নের পরে স্বয়ংক্রিয় স্পেস চালু' : 'যতিচিহ্নের পরে স্বয়ংক্রিয় স্পেস বন্ধ'}>
+          <Switch checked={autoSpace} onChange={onToggleAutoSpace} label="অটো স্পেস" size="sm" color={theme.accentColor} theme={theme.category === 'windows' ? 'light' : 'dark'} />
+        </div>
 
         {/* Punctuation Guide Trigger */}
         <button

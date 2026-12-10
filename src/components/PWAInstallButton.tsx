@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Download, Check, Laptop, Smartphone, X, ExternalLink } from 'lucide-react';
+import { Download, Check, Laptop, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { ThemeConfig } from '../types';
+import { GlassWorkspaceDialog } from './GlassWorkspaceDialog';
+import { GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordionTrigger } from './liquid-glass/glass-accordion';
 
 interface PWAInstallButtonProps {
   theme: ThemeConfig;
@@ -47,6 +49,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ theme, compa
       <button
         id="pwa-install-btn"
         onClick={handleInstallClick}
+        aria-label="অ্যাপ ইন্সটল করুন"
         title="ল্যাপটপে অ্যাপ হিসেবে ইন্সটল করুন (PWA)"
         className={`flex items-center gap-1.5 rounded-lg border text-xs font-medium transition-all duration-150 cursor-pointer hover:scale-[1.02] active:scale-[0.98] ${
           compact ? 'px-2 py-1' : 'px-2.5 py-1 sm:px-3 sm:py-1.5'
@@ -62,10 +65,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ theme, compa
       </button>
 
       {/* Manual / Guided Install Modal if direct prompt not yet triggered by browser */}
-      {showGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+      <GlassWorkspaceDialog open={showGuide} onClose={() => setShowGuide(false)} labelledBy="pwa-install-guide-title" widthClass="!w-[min(28rem,calc(100vw-1rem))">
           <div
-            className="w-full max-w-md rounded-2xl border p-5 shadow-2xl relative select-none"
+            tabIndex={-1}
+            className="workspace-dialog w-full max-w-md p-5"
             style={{
               backgroundColor: theme.windowBg,
               borderColor: theme.keyBorder,
@@ -78,12 +81,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ theme, compa
                   <Laptop className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-sm">ল্যাপটপে ইন্সটল করার নিয়ম</h3>
+                  <h3 id="pwa-install-guide-title" className="font-semibold text-sm">ল্যাপটপে ইন্সটল করার নিয়ম</h3>
                   <p className="text-[11px] opacity-70">Google Chrome / Microsoft Edge / Brave</p>
                 </div>
               </div>
               <button
+                id="pwa-install-guide-close"
+                data-dialog-autofocus
                 onClick={() => setShowGuide(false)}
+                aria-label="ইন্সটল নির্দেশিকা বন্ধ করুন"
                 className="p-1.5 rounded-lg opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -91,30 +97,29 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ theme, compa
             </div>
 
             <div className="space-y-3 text-xs leading-relaxed">
-              <div className="p-3 rounded-xl border bg-black/10 dark:bg-white/5" style={{ borderColor: theme.keyBorder }}>
-                <p className="font-medium text-sky-400 mb-1">পদ্ধতি ১: ব্রাউজার এড্রেস বার থেকে</p>
-                <p className="opacity-80">
-                  আপনার ব্রাউজারের উপরে URL বারের ডান প্রান্তে একটি <strong>ইন্সটল আইকন</strong> (একটি মনিটর বা প্লাস চিহ্ন) দেখতে পাবেন। সেখানে ক্লিক করে <strong>"Install"</strong> চাপুন।
-                </p>
-              </div>
+              <GlassAccordion variant="tiles" defaultValue={['address']} className="text-[13px]">
+                <GlassAccordionItem value="address" className="border-white/10">
+                  <GlassAccordionTrigger>ব্রাউজার এড্রেস বার থেকে</GlassAccordionTrigger>
+                  <GlassAccordionContent>
+                    URL বারের ডান প্রান্তে থাকা <strong>ইন্সটল আইকন</strong> (মনিটর বা প্লাস চিহ্ন) ক্লিক করে <strong>Install</strong> চাপুন।
+                  </GlassAccordionContent>
+                </GlassAccordionItem>
+                <GlassAccordionItem value="browser-menu" className="border-white/10">
+                  <GlassAccordionTrigger>ব্রাউজার মেন্যু থেকে</GlassAccordionTrigger>
+                  <GlassAccordionContent>
+                    ওপরের ডানদিকের ৩-ডট মেন্যুতে গিয়ে <strong>Save and Share</strong> খুলুন, তারপর <strong>Install page as app</strong> বা <strong>Install Bangla Keyboard</strong> বেছে নিন।
+                  </GlassAccordionContent>
+                </GlassAccordionItem>
+                {isIOS && (
+                  <GlassAccordionItem value="ios" className="border-white/10">
+                    <GlassAccordionTrigger><span className="flex items-center gap-2"><Smartphone className="size-4" />iPhone বা iPad</span></GlassAccordionTrigger>
+                    <GlassAccordionContent>
+                      Safari-তে <strong>Share</strong> বাটনে ট্যাপ করে <strong>Add to Home Screen</strong> নির্বাচন করুন।
+                    </GlassAccordionContent>
+                  </GlassAccordionItem>
+                )}
+              </GlassAccordion>
 
-              <div className="p-3 rounded-xl border bg-black/10 dark:bg-white/5" style={{ borderColor: theme.keyBorder }}>
-                <p className="font-medium text-sky-400 mb-1">পদ্ধতি ২: ব্রাউজার মেন্যু (⋮ / …)</p>
-                <p className="opacity-80">
-                  ব্রাউজারের ওপরের ডানদিকের ৩-ডট মেন্যুতে ক্লিক করুন ➔ <strong>Save and Share</strong> ➔ <strong>"Install page as app"</strong> বা <strong>"Install Bangla Keyboard"</strong> নির্বাচন করুন।
-                </p>
-              </div>
-
-              {isIOS && (
-                <div className="p-3 rounded-xl border bg-sky-500/10 text-sky-300 border-sky-500/20">
-                  <p className="font-medium mb-1 flex items-center gap-1.5">
-                    <Smartphone className="w-4 h-4" /> iPhone বা iPad-এ:
-                  </p>
-                  <p className="text-[11px] opacity-90">
-                    Safari ব্রাউজারের নিচে <strong>Share (শেয়ার)</strong> বাটনে ট্যাপ করে <strong>"Add to Home Screen"</strong> নির্বাচন করুন।
-                  </p>
-                </div>
-              )}
             </div>
 
             <div className="mt-5 flex justify-end">
@@ -130,8 +135,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ theme, compa
               </button>
             </div>
           </div>
-        </div>
-      )}
+      </GlassWorkspaceDialog>
     </>
   );
 };

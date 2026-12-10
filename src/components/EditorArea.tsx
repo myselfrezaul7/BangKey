@@ -13,6 +13,8 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { ThemeConfig } from '../types';
+import { GlassActionButton } from './liquid-glass/glass-action-button';
+import { GlassButtonGroup, GlassButtonGroupItem } from './liquid-glass/glass-button-group';
 
 interface EditorAreaProps {
   theme: ThemeConfig;
@@ -27,6 +29,7 @@ interface EditorAreaProps {
   onCopyNotification?: (text: string) => void;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
+  onClearRequest?: () => void;
 }
 
 function toggleBanglaNumbers(str: string): string {
@@ -60,8 +63,10 @@ export const EditorArea: React.FC<EditorAreaProps> = ({
   onCopyNotification,
   isCollapsed = false,
   onToggleCollapse,
+  onClearRequest,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const isGlass = theme.isGlass;
 
@@ -77,12 +82,15 @@ export const EditorArea: React.FC<EditorAreaProps> = ({
     try {
       await navigator.clipboard.writeText(displayText);
       setCopied(true);
+      setCopyError(false);
       if (onCopyNotification) {
         onCopyNotification(displayText);
       }
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback
+      setCopyError(true);
+      setTimeout(() => setCopyError(false), 3500);
+      throw new Error('Clipboard write failed');
     }
   };
 
@@ -148,8 +156,8 @@ export const EditorArea: React.FC<EditorAreaProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            onClick={handleCopy}
+      <button
+            onClick={() => { void handleCopy().catch(() => undefined); }}
             title="কপি করুন"
             className="px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer transition-all"
             style={{
@@ -168,7 +176,7 @@ export const EditorArea: React.FC<EditorAreaProps> = ({
   return (
     <div
       id="editor-container"
-      className="flex flex-col flex-1 min-h-[140px] max-h-[300px] border-b relative transition-all duration-150"
+      className="workspace-editor flex flex-col flex-1 min-h-[140px] border-b relative transition-all duration-150"
       style={{
         backgroundColor: theme.cardBg,
         borderColor: theme.keyBorder,
@@ -181,6 +189,7 @@ export const EditorArea: React.FC<EditorAreaProps> = ({
         <textarea
           ref={editorRef}
           id="bangla-editor-input"
+          aria-label="বাংলা লেখার জায়গা"
           value={displayText}
           onChange={e => {
             if (!activeBuffer) {
@@ -302,61 +311,64 @@ export const EditorArea: React.FC<EditorAreaProps> = ({
             <span className="hidden md:inline text-[11px]">শুনুন</span>
           </button>
 
-          {/* Download Text */}
-          <button
-            id="download-txt-btn"
-            onClick={handleDownload}
-            title="টেক্সট ফাইল হিসেবে সংরক্ষণ করুন (.txt)"
-            className="px-2 py-1 rounded-lg flex items-center gap-1 transition-all hover:opacity-80 cursor-pointer"
-            style={{
-              backgroundColor: theme.cardBg,
-              color: theme.keyText,
-              border: `1px solid ${theme.keyBorder}`,
-            }}
-          >
-            <Download className="w-3 h-3" />
-            <span className="hidden md:inline text-[11px]">সংরক্ষণ</span>
-          </button>
-
-          {/* Typography Card Export */}
-          {onOpenCardExport && (
-            <button
-              id="export-card-btn"
-              onClick={onOpenCardExport}
-              title="বাংলা টাইপোগ্রাফি কার্ড তৈরি করুন"
-              className="px-2 py-1 rounded-lg flex items-center gap-1 transition-all cursor-pointer border"
-              style={{
-                backgroundColor: theme.cardBg,
-                borderColor: theme.keyBorder,
-                color: theme.keyText,
-              }}
+          {/* Related export actions share one keyboard-navigable glass toolbar. */}
+          <GlassButtonGroup aria-label="লেখা সংরক্ষণ ও রপ্তানি" size="sm" material="clear" className="shrink-0" style={{ color: theme.keyText }}>
+            <GlassButtonGroupItem
+              id="download-txt-btn"
+              onClick={handleDownload}
+              title="টেক্সট ফাইল হিসেবে সংরক্ষণ করুন (.txt)"
+              aria-label="টেক্সট ফাইল হিসেবে সংরক্ষণ করুন"
             >
-              <ImageIcon className="w-3 h-3 text-indigo-400" />
-              <span className="hidden md:inline text-[11px]">কার্ড</span>
-            </button>
-          )}
+              <Download className="w-3 h-3" />
+              <span className="hidden md:inline text-[11px]">সংরক্ষণ</span>
+            </GlassButtonGroupItem>
+            {onOpenCardExport && (
+              <GlassButtonGroupItem
+                id="export-card-btn"
+                onClick={onOpenCardExport}
+                title="বাংলা টাইপোগ্রাফি কার্ড তৈরি করুন"
+                aria-label="বাংলা টাইপোগ্রাফি কার্ড তৈরি করুন"
+              >
+                <ImageIcon className="w-3 h-3 text-indigo-400" />
+                <span className="hidden md:inline text-[11px]">কার্ড</span>
+              </GlassButtonGroupItem>
+            )}
+          </GlassButtonGroup>
 
           {/* Copy Button */}
-          <button
+          <GlassActionButton
             id="copy-text-btn"
-            onClick={handleCopy}
+            onAction={handleCopy}
+            onActionError={() => setCopyError(true)}
+            pendingLabel="কপি হচ্ছে"
+            successLabel="কপি হয়েছে"
+            errorLabel="আবার চেষ্টা করুন"
+            resetAfter={2400}
+            resetKey={displayText}
+            icon={<Copy className="w-3 h-3" />}
+            size="sm"
+            material="tinted"
+            disabled={!displayText}
+            aria-label="ক্লিপবোর্ডে কপি করুন"
             title="ক্লিপবোর্ডে কপি করুন"
-            className="px-2.5 sm:px-3 py-1 rounded-lg flex items-center gap-1 font-medium transition-all shadow-xs cursor-pointer hover:scale-[1.02]"
+            className="!pl-3 !pr-3 sm:!pr-3 text-[11px]"
             style={{
               backgroundColor: theme.accentColor,
               color: theme.accentText,
             }}
           >
-            {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-            <span className="text-[11px]">{copied ? 'কপি হয়েছে' : 'কপি'}</span>
-          </button>
+            কপি
+          </GlassActionButton>
+          <span className="sr-only" role="status" aria-live="polite">{copied && !copyError ? 'কপি হয়েছে' : ''}</span>
+          {copyError && <span className="ml-1 text-[10px] text-rose-400" role="status" aria-live="polite">কপি করা যায়নি</span>}
 
           {/* Clear */}
           {displayText.length > 0 && (
             <button
               id="clear-text-btn"
-              onClick={() => onTextChange('')}
+              onClick={onClearRequest}
               title="সব মুছে ফেলুন"
+              aria-label="সব লেখা মুছুন"
               className="p-1 rounded-lg transition-colors hover:text-red-400 cursor-pointer"
               style={{ color: theme.keySubText }}
             >
