@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 test.beforeEach(async ({ page }) => {
   // Keep the workflow suite deterministic on headless Chromium, which exposes WebGL2 through
@@ -39,6 +40,29 @@ test('PWA manifest keeps the Windows app name and install identity', async ({ pa
     scope: '/',
     display: 'standalone',
   });
+});
+
+test('Windows companion download contains offline phonetic typing and editing behavior', async ({ page }) => {
+  await page.locator('#desktop-anywhere-btn').click();
+  const companion = page.locator('#desktop-anywhere-modal');
+  await expect(companion).toBeVisible();
+  await companion.getByRole('button', { name: /Windows অ্যাপ/ }).click();
+
+  const downloadPromise = page.waitForEvent('download');
+  await companion.getByRole('button', { name: /BangKey-Windows-F12\.ahk ডাউনলোড/ }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('BangKey-Windows-F12.ahk');
+  const content = await readFile((await download.path())!, 'utf8');
+
+  expect(content).toContain('#Requires AutoHotkey v2.0');
+  expect(content).toContain('global WordMap := Map()');
+  expect(content).toContain('WordMap["ami"] := "আমি"');
+  expect(content).toContain('Hook := InputHook("L0")');
+  expect(content).not.toContain('InputHook("V L0")');
+  expect(content).toContain('Hook.KeyOpt("{Space}{Enter}{Backspace}{Escape}", "+NS")');
+  expect(content).toContain('CommitBuffer("")\n        SendText(ch)');
+  expect(content).toContain('Send("{Escape}")');
+  expect(content).toContain('F12:: {');
 });
 
 test('mode tabs support keyboard selection and remember the selected mode', async ({ page }) => {

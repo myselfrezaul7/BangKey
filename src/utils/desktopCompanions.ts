@@ -1,4 +1,5 @@
 import { buildZipBlob, triggerFileDownload } from './zipBuilder';
+import { COMMON_BANGLA_WORDS } from '../data/banglaDictionary';
 
 export type DesktopShortcutChoice = 'F12' | 'CtrlShiftSpace';
 
@@ -752,11 +753,30 @@ How to use:
   triggerFileDownload(zipBlob, `BangKey-Chrome-Extension-${shortcut}.zip`);
 }
 
-export function downloadWindowsAhkCompanion(shortcut: DesktopShortcutChoice = 'F12'): void {
+function quoteAhk(value: string): string {
+  return `"${value.replaceAll('`', '``').replaceAll('"', '""')}"`;
+}
+
+function buildWindowsWordMap(): string {
+  const words = new Map<string, string>();
+
+  for (const entry of COMMON_BANGLA_WORDS) {
+    words.set(entry.phonetic.toLowerCase(), entry.word);
+    for (const variation of entry.variations ?? []) {
+      words.set(variation.toLowerCase(), entry.word);
+    }
+  }
+
+  return [...words]
+    .map(([phonetic, word]) => `WordMap[${quoteAhk(phonetic)}] := ${quoteAhk(word)}`)
+    .join('\n');
+}
+
+export function buildWindowsAhkCompanionScript(shortcut: DesktopShortcutChoice = 'F12'): string {
   const hotkeySyntax = shortcut === 'F12' ? 'F12' : '^+Space';
   const shortcutLabel = shortcut === 'F12' ? 'F12' : 'Ctrl+Shift+Space';
 
-  const script = `#Requires AutoHotkey v2.0
+  return `#Requires AutoHotkey v2.0
 #SingleInstance Force
 
 ; =====================================================================
@@ -769,27 +789,8 @@ global BangKeyActive := false
 global Buffer := ""
 global Hook := ""
 
-global WordMap := Map(
-    "ami", "আমি", "amar", "আমার", "amader", "আমাদের",
-    "tumi", "তুমি", "tomar", "তোমার", "tomake", "তোমাকে",
-    "apni", "আপনি", "apnar", "আপনার", "apnake", "আপনাকে",
-    "bangla", "বাংলা", "bangladesh", "বাংলাদেশ",
-    "bhalo", "ভালো", "valo", "ভালো", "bhalobashi", "ভালোবাসি", "valobashi", "ভালোবাসি",
-    "kemon", "কেমন", "acho", "আছো", "achen", "আছেন", "achi", "আছি",
-    "dhonnobad", "ধন্যবাদ", "shuvo", "শুভ", "sokal", "সকাল", "raat", "রাত",
-    "aaj", "আজ", "aj", "আজ", "kal", "কাল", "ekhon", "এখন", "keno", "কেন",
-    "ki", "কি", "ke", "কে", "kintu", "কিন্তু", "ebong", "এবং", "ar", "আর",
-    "hobe", "হবে", "hoyeche", "হয়েছে", "korchi", "করছি", "korbo", "করবো",
-    "kotha", "কথা", "na", "না", "hya", "হ্যাঁ", "thik", "ঠিক", "ache", "আছে",
-    "nei", "নেই", "khub", "খুব", "sundor", "সুন্দর", "shundor", "সুন্দর",
-    "onek", "অনেক", "sob", "সব", "shob", "সব", "sobai", "সবাই",
-    "manush", "মানুষ", "desh", "দেশ", "sonar", "সোনার", "bari", "বাড়ি",
-    "kaj", "কাজ", "somoy", "সময়", "shomoy", "সময়", "mon", "মন",
-    "bondhu", "বন্ধু", "bhai", "ভাই", "vai", "ভাই", "apu", "আপু",
-    "baba", "বাবা", "ma", "মা", "dhaka", "ঢাকা", "salam", "সালাম",
-    "assalamu", "আসসালামু", "alaikum", "আলাইকুম", "inshallah", "ইনশাআল্লাহ",
-    "alhamdulillah", "আলহামদুলিল্লাহ", "chiti", "চিঠি", "taka", "টাকা"
-)
+global WordMap := Map()
+${buildWindowsWordMap()}
 
 ShowHud(msg, duration := 1400) {
     ToolTip(msg)
@@ -878,13 +879,12 @@ CommitBuffer(suffix := "") {
 StartBanglaHook() {
     global Hook, Buffer
     Buffer := ""
-    Hook := InputHook("V L0")
-    Hook.KeyOpt("{All}", "-S")
-    ; Suppress letters & editing keys while BangKey is active
-    for ch in StrSplit("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") {
-        Hook.KeyOpt(ch, "+S")
-    }
-    Hook.KeyOpt("{Space}{Enter}{Backspace}{Escape}.", "+S")
+    ; Text is hidden by default. This is what prevents English keystrokes leaking into the app.
+    Hook := InputHook("L0")
+    ; Observe non-text keys, but let normal navigation and shortcuts continue to the app.
+    Hook.KeyOpt("{All}", "+N-S")
+    ; BangKey consumes these keys so it can commit or edit its phonetic buffer.
+    Hook.KeyOpt("{Space}{Enter}{Backspace}{Escape}", "+NS")
     Hook.OnChar := OnBangKeyChar
     Hook.OnKeyDown := OnBangKeyDown
     Hook.Start()
@@ -907,6 +907,10 @@ OnBangKeyChar(ih, ch) {
         ToolTip(Buffer . " ➔ " . TransliterateBangla(Buffer))
     } else if (ch = ".") {
         CommitBuffer("। ")
+    } else {
+        ; Commit before punctuation, digits, or other printable input so ordering stays natural.
+        CommitBuffer("")
+        SendText(ch)
     }
 }
 
@@ -931,8 +935,20 @@ OnBangKeyDown(ih, vk, sc) {
             Send("{Backspace}")
         }
     } else if (keyName = "Escape") {
-        Buffer := ""
-        ToolTip()
+        if (Buffer != "") {
+            Buffer := ""
+            ToolTip()
+        } else {
+            Send("{Escape}")
+        }
+    } else if (keyName = "Control" || keyName = "LControl" || keyName = "RControl"
+        || keyName = "Shift" || keyName = "LShift" || keyName = "RShift"
+        || keyName = "Alt" || keyName = "LAlt" || keyName = "RAlt"
+        || keyName = "LWin" || keyName = "RWin") {
+        ; Modifiers are passed through; wait for the following shortcut key.
+    } else {
+        ; Commit before caret movement, function keys, and application shortcuts.
+        CommitBuffer("")
     }
 }
 
@@ -951,7 +967,10 @@ ${hotkeySyntax}:: {
 
 ShowHud("BangKey Windows Ready — ${shortcutLabel} চাপুন বাংলা টাইপ করতে!", 2500)
 `;
+}
 
+export function downloadWindowsAhkCompanion(shortcut: DesktopShortcutChoice = 'F12'): void {
+  const script = buildWindowsAhkCompanionScript(shortcut);
   // Prepend UTF-8 BOM so AutoHotkey v2 handles Bengali Unicode natively
   const blob = new Blob(['\uFEFF' + script], { type: 'text/plain;charset=utf-8' });
   triggerFileDownload(blob, `BangKey-Windows-${shortcut}.ahk`);
