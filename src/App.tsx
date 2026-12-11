@@ -281,37 +281,15 @@ export default function App() {
     }
   }, []);
 
-  // Toggle keyboard glass / transparent mode
-  const handleToggleTransparency = useCallback(() => {
-    triggerAudio(true);
-    setActiveTheme(prev => {
-      const nextIsGlass = !prev.isGlass;
-      return {
-        ...prev,
-        isGlass: nextIsGlass,
-        backdropBlur: nextIsGlass ? 'blur(24px) saturate(160%)' : 'none',
-        windowBg: nextIsGlass
-          ? 'rgba(15, 23, 42, 0.72)'
-          : prev.id === 'modern-subtle-light'
-          ? '#ffffff'
-          : '#0f172a',
-      };
-    });
-  }, [triggerAudio]);
-
   // Virtual Key Press Handler
   const handleVirtualKeyPress = useCallback(
     (key: KeyDefinition) => {
       triggerAudio(key.type === 'action' || key.type === 'space' || key.type === 'enter');
 
-      // 0. Action or modifier keys (JuktoAssist, Settings, TransparentToggle, etc.) must NEVER be typed into editor
+      // 0. Action or modifier keys must NEVER be typed into the editor.
       if (key.type === 'action' || key.type === 'modifier') {
-        if (key.code === 'TransparentToggle') {
-          handleToggleTransparency();
-        } else if (key.code === 'JuktoAssist') {
+        if (key.code === 'JuktoAssist') {
           setIsJuktobornoOpen(true);
-        } else if (key.code === 'Settings') {
-          setIsSettingsOpen(true);
         }
         return;
       }
@@ -726,8 +704,6 @@ export default function App() {
             mode={mode}
             onKeyPress={handleVirtualKeyPress}
             onOpenJuktoborno={() => setIsJuktobornoOpen(true)}
-            onOpenSettings={() => setIsSettingsOpen(true)}
-            onToggleTransparency={handleToggleTransparency}
             showSubLabels={showSubLabels}
             scale={keyboardScale}
           />

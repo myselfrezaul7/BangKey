@@ -11,6 +11,7 @@ test('WebGL2 glass menu remains keyboard dismissible', async ({ page }) => {
   const menu = page.getByRole('menu');
   await expect(menu).toBeVisible();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(trigger).toHaveAttribute('data-glass-tempo', 'quick');
 
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();

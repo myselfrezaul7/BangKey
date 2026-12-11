@@ -25,6 +25,22 @@ test('phonetic typing commits a Bengali suggestion and punctuation', async ({ pa
   await expect(editor).toHaveValue(/আমি\s*।/);
 });
 
+test('PWA manifest keeps the Windows app name and install identity', async ({ page }) => {
+  const manifest = await page.evaluate(async () => {
+    const response = await fetch('/manifest.webmanifest');
+    if (!response.ok) throw new Error(`Manifest request failed: ${response.status}`);
+    return response.json() as Promise<Record<string, unknown>>;
+  });
+
+  expect(manifest).toMatchObject({
+    name: 'Bangla Keyboard for Windows',
+    id: '/',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+  });
+});
+
 test('mode tabs support keyboard selection and remember the selected mode', async ({ page }) => {
   const modes = page.locator('.workspace-mode-switcher [role="radio"]');
   await expect(modes).toHaveCount(3);
@@ -46,6 +62,16 @@ test('virtual keys type and delete without leaking action keys into the editor',
   await expect(editor).not.toHaveValue(before);
   await page.locator('[id^="key-Backspace-"]').first().click();
   await expect(editor).toHaveValue(before);
+});
+
+test('virtual layouts keep Settings in the toolbar and omit the transparency action', async ({ page }) => {
+  await expect(page.locator('#theme-settings-btn')).toHaveCount(1);
+
+  const removedActions = page.locator('[id^="key-Settings-"], [id^="key-TransparentToggle-"]');
+  for (const modeIndex of [0, 1, 2]) {
+    await page.locator('.workspace-mode-switcher [role="radio"]').nth(modeIndex).click();
+    await expect(removedActions).toHaveCount(0);
+  }
 });
 
 test('dictionary can be searched, added, and saved without typing into the editor', async ({ page }) => {
@@ -93,20 +119,76 @@ test('Juktoborno helper filters entries and opens its glass help surfaces', asyn
   await expect(editor).toHaveValue(/ক্ষ/);
 });
 
-test('theme and workspace width settings persist across reloads', async ({ page }) => {
+test('three Settings sections preserve theme and workspace width across reloads', async ({ page }) => {
   await page.locator('#theme-settings-btn').click();
-  const settings = page.getByRole('dialog', { name: /কীবোর্ড সেটিংস/ });
-  const width = settings.getByRole('combobox', { name: 'প্রস্থ নির্বাচন' });
+  const settings = page.getByRole('dialog', { name: 'সেটিংস' });
+
+  const appearance = settings.getByRole('radio', { name: 'Appearance' });
+  const workspace = settings.getByRole('radio', { name: 'Workspace' });
+  const typingSound = settings.getByRole('radio', { name: 'Typing & sound' });
+  await expect(appearance).toBeVisible();
+  await expect(workspace).toBeVisible();
+  await expect(typingSound).toBeVisible();
+
+  await appearance.click();
+  const preset = settings.getByRole('combobox', { name: 'Theme preset' });
+  await preset.click();
+  await page.getByRole('option', { name: /Modern Minimal/ }).click();
+
+  await workspace.click();
+  const width = settings.getByRole('combobox', { name: 'Window width' });
   await width.click();
   await page.getByRole('option', { name: 'প্রশস্ত' }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('bangla_kb_width'))).toBe('wide');
-  const preset = settings.getByRole('combobox', { name: 'প্রিসেট নির্বাচন' });
-  await preset.click();
-  await page.getByRole('option', { name: /Modern Minimal/ }).click();
+
+  await typingSound.click();
+  const subLabels = settings.getByRole('switch', { name: 'ফনেটিক ইঙ্গিত' });
+  const wasShowingSubLabels = await subLabels.getAttribute('aria-checked') === 'true';
+  await subLabels.click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('bangla_kb_sublabels'))).toBe(String(!wasShowingSubLabels));
+  await settings.getByRole('radio', { name: 'সফট' }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('bangla_kb_sound_style'))).toBe('soft');
+
   await settings.getByRole('button', { name: /সম্পন্ন/ }).click();
   await expect(page.locator('#keyboard-status-bar')).toContainText('Modern Minimal');
   await page.reload();
   await expect(page.locator('#keyboard-status-bar')).toContainText('Modern Minimal');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('bangla_kb_sound_style'))).toBe('soft');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('bangla_kb_sublabels'))).toBe(String(!wasShowingSubLabels));
+});
+
+test('sound preference stays synchronized in the quick button and overflow checkbox', async ({ page }) => {
+  const soundButton = page.locator('#sound-toggle-btn');
+  const menuTrigger = page.getByRole('button', { name: 'আরও কাজ' });
+  await expect(soundButton).toHaveAttribute('aria-pressed', 'true');
+
+  await menuTrigger.click();
+  const menu = page.getByRole('menu');
+  const soundItem = menu.getByRole('menuitemcheckbox', { name: /কীপ্রেস শব্দ/ });
+  await soundItem.click();
+  await expect(soundItem).toHaveAttribute('aria-checked', 'false');
+  await expect(soundButton).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('bangla_kb_sound'))).toBe('false');
+
+  await page.keyboard.press('Escape');
+  await expect(menuTrigger).toBeFocused();
+  await soundButton.click();
+  await expect(soundButton).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('bangla_kb_sound'))).toBe('true');
+});
+
+test('text entered in a utility search does not trigger workspace actions', async ({ page }) => {
+  await page.locator('#titlebar-dictionary-btn').click();
+  const dialog = page.getByRole('dialog', { name: /ব্যক্তিগত অভিধান/ });
+  const search = dialog.getByRole('searchbox', { name: 'অভিধানে খুঁজুন' });
+
+  await search.fill('settings sound keyboard');
+  await expect(search).toHaveValue('settings sound keyboard');
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'সেটিংস' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#titlebar-dictionary-btn')).toBeFocused();
 });
 
 test('clearing text requires an explicit accessible confirmation', async ({ page }) => {

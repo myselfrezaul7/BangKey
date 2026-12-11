@@ -136,7 +136,7 @@ export const JuktobornoDrawer: React.FC<JuktobornoDrawerProps> = ({
                 }}
               />
             </div>
-            <GlassPopover tempo="default">
+            <GlassPopover tempo="quick">
               <GlassPopoverTrigger className="!h-9 !w-9 !px-0" aria-label="যুক্তবর্ণ খোঁজার টিপস" title="যুক্তবর্ণ খোঁজার টিপস">
                 <CircleHelp aria-hidden="true" />
               </GlassPopoverTrigger>
@@ -154,7 +154,7 @@ export const JuktobornoDrawer: React.FC<JuktobornoDrawerProps> = ({
             value={selectedCategory}
             onValueChange={value => { if (value) setSelectedCategory(value); }}
             options={categories.map(cat => ({ value: cat, label: cat === 'all' ? 'সবগুলো' : cat }))}
-            tempo="default"
+            tempo="quick"
             className="w-full sm:max-w-56"
           />
         </div>

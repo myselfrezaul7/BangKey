@@ -12,8 +12,6 @@ interface VirtualKeyboardProps {
   mode: KeyboardMode;
   onKeyPress: (key: KeyDefinition) => void;
   onOpenJuktoborno: () => void;
-  onOpenSettings: () => void;
-  onToggleTransparency?: () => void;
   showSubLabels: boolean;
   scale?: KeyboardScale;
 }
@@ -30,8 +28,6 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
   mode,
   onKeyPress,
   onOpenJuktoborno,
-  onOpenSettings,
-  onToggleTransparency,
   showSubLabels,
   scale = 'standard',
 }) => {
@@ -72,18 +68,8 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
       return;
     }
 
-    if (key.code === 'Settings') {
-      onOpenSettings();
-      return;
-    }
-
     if (key.code === 'Symbols') {
       setIsShiftActive(prev => !prev);
-      return;
-    }
-
-    if (key.code === 'TransparentToggle') {
-      onToggleTransparency?.();
       return;
     }
 
@@ -159,12 +145,6 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
               bgColor = theme.keyActiveBg;
             }
 
-            const isTransparentToggle = key.code === 'TransparentToggle';
-            if (isTransparentToggle && isGlass) {
-              bgColor = `${theme.accentColor}22`;
-              textColor = theme.accentColor;
-            }
-
             // Subtle modern key shadow & specular rim
             let keyBoxShadow = 'none';
             if (isGlass) {
@@ -181,9 +161,7 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
             }
 
             // Display char: shifted if letter
-            const displayChar = isTransparentToggle
-              ? (isGlass ? '💧 স্বচ্ছ (চালু)' : '💧 স্বচ্ছ কিবোর্ড')
-              : isLetter
+            const displayChar = isLetter
               ? isShiftActive
                 ? key.primary.toUpperCase()
                 : key.primary.toLowerCase()

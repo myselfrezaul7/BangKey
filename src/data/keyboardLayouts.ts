@@ -69,7 +69,6 @@ export const GBOARD_TOUCH_ROWS_DEFAULT: KeyDefinition[][] = [
     { primary: '।', secondary: '?', phonetic: '.', code: 'Period', type: 'char', width: 'w-11' },
     { primary: 'যুক্তবর্ণ', code: 'JuktoAssist', type: 'action', width: 'w-20' },
     { primary: '৳', secondary: '৳', phonetic: 'taka', code: 'TakaSign', type: 'char', width: 'w-10' },
-    { primary: '⚙️', code: 'Settings', type: 'action', width: 'w-10' },
   ],
 ];
 
@@ -136,7 +135,6 @@ export const GBOARD_TOUCH_ROWS_SHIFT: KeyDefinition[][] = [
     { primary: '!', secondary: '?', phonetic: '!', code: 'Period', type: 'char', width: 'w-11' },
     { primary: 'যুক্তবর্ণ', code: 'JuktoAssist', type: 'action', width: 'w-20' },
     { primary: '৳', code: 'Slash', type: 'char', width: 'w-10' },
-    { primary: '⚙️', code: 'Settings', type: 'action', width: 'w-10' },
   ],
 ];
 
@@ -210,7 +208,5 @@ export const PHONETIC_QWERTY_ROWS: KeyDefinition[][] = [
   [
     { primary: 'যুক্তবর্ণ সহায়ক', code: 'JuktoAssist', type: 'action', width: 'w-36' },
     { primary: 'Space (স্পেসবার)', code: 'Space', type: 'space', width: 'flex-1' },
-    { primary: '💧 স্বচ্ছ কিবোর্ড', code: 'TransparentToggle', type: 'action', width: 'w-32' },
-    { primary: '⚙️ সেটিংস', code: 'Settings', type: 'action', width: 'w-24' },
   ],
 ];

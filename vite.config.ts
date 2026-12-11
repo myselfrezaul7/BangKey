@@ -14,8 +14,8 @@ export default defineConfig(() => {
         includeAssets: ['favicon.png', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'Bangla Keyboard Pro',
-          short_name: 'BanglaKB',
+          name: 'Bangla Keyboard for Windows',
+          short_name: 'Bangla Keyboard',
           description: 'Modern, subtle, and flexible Bangla phonetic keyboard with smart predictions, personal dictionary, and desktop mode.',
           theme_color: '#0f172a',
           background_color: '#090d16',

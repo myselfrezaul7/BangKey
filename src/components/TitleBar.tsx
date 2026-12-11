@@ -137,7 +137,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         </GlassButton>
         <PWAInstallButton theme={theme} />
 
-        <GlassMenu tempo="default">
+        <GlassMenu tempo="quick">
           <GlassMenuTrigger className="workspace-icon-button !h-10 !w-10 !px-0" aria-label="আরও কাজ" title="আরও কাজ">
             <MoreHorizontal aria-hidden="true" />
           </GlassMenuTrigger>
