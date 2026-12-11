@@ -1,33 +1,18 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
-  BookMarked,
-  BookOpen,
-  Image as ImageIcon,
-  Maximize2,
-  Minimize2,
-  MoreHorizontal,
-  Palette,
+  Settings,
   Volume2,
   VolumeX,
+  Share2,
+  ChevronDown,
+  Image as ImageIcon,
+  Mail,
+  FileText,
+  Keyboard,
+  PictureInPicture2,
+  MonitorSmartphone,
 } from 'lucide-react';
-import { GlassButton } from './liquid-glass/glass-button';
-import { GlassTabs } from './liquid-glass/glass-tabs';
-import {
-  GlassMenu,
-  GlassMenuCheckboxItem,
-  GlassMenuContent,
-  GlassMenuGroup,
-  GlassMenuLabel,
-  GlassMenuItem,
-  GlassMenuRadioGroup,
-  GlassMenuRadioItem,
-  GlassMenuSeparator,
-  GlassMenuSub,
-  GlassMenuSubContent,
-  GlassMenuSubTrigger,
-  GlassMenuTrigger,
-} from './liquid-glass/glass-menu';
-import { KeyboardMode, KeyboardScale, ThemeConfig, WindowWidth } from '../types';
+import { KeyboardMode, ThemeConfig } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface TitleBarProps {
@@ -37,21 +22,13 @@ interface TitleBarProps {
   isSoundEnabled: boolean;
   onSoundToggle: () => void;
   onOpenSettings: () => void;
-  onOpenJuktoborno: () => void;
-  isDocked: boolean;
-  onDockToggle: () => void;
-  isMinimized: boolean;
-  onMinimizeToggle: () => void;
-  isMiniWidget?: boolean;
-  onToggleMiniWidget?: () => void;
-  onOpenDictionary?: () => void;
-  onOpenCardExport?: () => void;
-  keyboardScale: KeyboardScale;
-  onKeyboardScaleChange: (scale: KeyboardScale) => void;
-  windowWidth: WindowWidth;
-  onWindowWidthChange: (width: WindowWidth) => void;
-  isEditorCollapsed?: boolean;
-  onToggleEditorCollapse?: () => void;
+  onOpenCardExport: () => void;
+  onOpenChitiLikhun: () => void;
+  onDownloadText: () => void;
+  onLaunchMiniBar: () => void;
+  onOpenDesktopAnywhere: () => void;
+  isMiniBarActive: boolean;
+  hasText: boolean;
 }
 
 export const TitleBar: React.FC<TitleBarProps> = ({
@@ -61,120 +38,269 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   isSoundEnabled,
   onSoundToggle,
   onOpenSettings,
-  onOpenJuktoborno,
-  isDocked,
-  onDockToggle,
-  isMinimized,
-  onMinimizeToggle,
-  isMiniWidget,
-  onToggleMiniWidget,
-  onOpenDictionary,
   onOpenCardExport,
-  keyboardScale,
-  onKeyboardScaleChange,
-  windowWidth,
-  onWindowWidthChange,
+  onOpenChitiLikhun,
+  onDownloadText,
+  onLaunchMiniBar,
+  onOpenDesktopAnywhere,
+  isMiniBarActive,
+  hasText,
 }) => {
-  const iconButton = 'workspace-icon-button';
+  const [isExportOpen, setIsExportOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setIsExportOpen(false);
+      }
+    };
+    if (isExportOpen) {
+      document.addEventListener('mousedown', handleOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isExportOpen]);
+
   return (
-    <header id="windows-titlebar" className="workspace-titlebar" style={{
-      backgroundColor: theme.headerBg,
-      borderColor: theme.keyBorder,
-      color: theme.keyText,
-    }}>
-      <div className="workspace-brand">
-        <div className="workspace-mark" style={{ backgroundColor: theme.accentColor, color: theme.accentText }}>অ</div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="workspace-brand-title">Bangla Studio</span>
-            <span className="workspace-brand-status" style={{ color: theme.keySubText }}>LOCAL</span>
-          </div>
-          <p className="workspace-brand-subtitle" style={{ color: theme.keySubText }}>BangKey · Bengali writing workspace</p>
+    <header
+      id="windows-title-bar"
+      className="flex items-center justify-between px-3 sm:px-4 h-13 sm:h-14 border-b select-none gap-2 relative z-30"
+      style={{
+        backgroundColor: theme.headerBg,
+        borderColor: theme.keyBorder,
+        color: theme.keyText,
+        backdropFilter: theme.backdropBlur || 'none',
+        WebkitBackdropFilter: theme.backdropBlur || 'none',
+      }}
+    >
+      {/* Zone 1 (Left): Brand Wordmark */}
+      <div className="flex items-center gap-2.5 shrink-0">
+        <div
+          className="w-8 h-8 rounded-xl flex items-center justify-center shadow-xs"
+          style={{
+            backgroundColor: theme.accentColor,
+            color: theme.accentText,
+          }}
+        >
+          <Keyboard className="w-4 h-4" />
+        </div>
+        <div className="flex flex-col leading-tight">
+          <span className="font-bold text-sm tracking-tight">BangKey</span>
+          <span
+            className="text-[10px] font-bangla opacity-65 hidden sm:inline"
+            style={{ color: theme.keySubText }}
+          >
+            {mode === 'phonetic' ? 'বাংলা ফনেটিক স্টুডিও' : 'English Mode'}
+          </span>
         </div>
       </div>
 
-      <div className="workspace-mode-switcher">
-        <GlassTabs
-          aria-label="Typing mode"
-          value={mode}
-          onValueChange={onModeChange}
-          size="md"
-          highlightClassName="bg-white dark:bg-slate-700"
-          options={[
-            { value: 'phonetic', label: <><span className="hidden sm:inline">ফনেটিক</span><span className="sm:hidden">ABC</span></> },
-            { value: 'touch', label: <><span className="hidden sm:inline">বর্ণমালা</span><span className="sm:hidden">অ আ</span></> },
-            { value: 'national', label: <><span className="hidden sm:inline">জাতীয়</span><span className="sm:hidden">জাতীয়</span></> },
-          ]}
-        />
+      {/* Zone 2 (Center): Clean Segmented Language Switcher with F12 Shortcut Hint */}
+      <div
+        className="flex items-center p-0.5 rounded-xl border gap-0.5"
+        style={{
+          backgroundColor: theme.cardBg,
+          borderColor: theme.keyBorder,
+        }}
+        role="tablist"
+        aria-label="ইনপুট ভাষা (F12)"
+        title="F12 চেপে মুহূর্তেই বাংলা ⇄ English পরিবর্তন করুন"
+      >
+        <button
+          id="mode-phonetic-btn"
+          type="button"
+          role="tab"
+          aria-selected={mode === 'phonetic'}
+          onClick={() => onModeChange('phonetic')}
+          className="px-2.5 sm:px-3.5 h-8 rounded-[10px] text-xs font-bangla font-semibold transition-colors cursor-pointer"
+          style={{
+            backgroundColor: mode === 'phonetic' ? theme.accentColor : 'transparent',
+            color: mode === 'phonetic' ? theme.accentText : theme.keySubText,
+          }}
+        >
+          বাংলা
+        </button>
+        <button
+          id="mode-english-btn"
+          type="button"
+          role="tab"
+          aria-selected={mode === 'english'}
+          onClick={() => onModeChange('english')}
+          className="px-2.5 sm:px-3.5 h-8 rounded-[10px] text-xs font-sans font-semibold transition-colors cursor-pointer"
+          style={{
+            backgroundColor: mode === 'english' ? theme.accentColor : 'transparent',
+            color: mode === 'english' ? theme.accentText : theme.keySubText,
+          }}
+        >
+          ABC
+        </button>
+        <span
+          className="hidden md:inline-flex items-center px-1.5 text-[10px] font-mono opacity-55 select-none"
+          style={{ color: theme.keySubText }}
+        >
+          F12
+        </span>
       </div>
 
-      <div className="workspace-toolbar" aria-label="Workspace actions">
-        {onOpenDictionary && (
-          <button id="titlebar-dictionary-btn" type="button" className={`${iconButton} workspace-compact-action`} onClick={onOpenDictionary} title="ব্যক্তিগত অভিধান" aria-label="ব্যক্তিগত অভিধান">
-            <BookMarked aria-hidden="true" />
-          </button>
-        )}
-        <button id="juktoborno-assistant-btn" type="button" className={`${iconButton} hidden sm:flex`} onClick={onOpenJuktoborno} title="যুক্তবর্ণ সহায়ক" aria-label="যুক্তবর্ণ সহায়ক">
-          <BookOpen aria-hidden="true" />
-        </button>
-        <button id="sound-toggle-btn" type="button" className={`${iconButton} workspace-compact-action`} onClick={onSoundToggle} title={isSoundEnabled ? 'কীপ্রেস শব্দ বন্ধ করুন' : 'কীপ্রেস শব্দ চালু করুন'} aria-label={isSoundEnabled ? 'কীপ্রেস শব্দ বন্ধ করুন' : 'কীপ্রেস শব্দ চালু করুন'} aria-pressed={isSoundEnabled}>
-          {isSoundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
-        </button>
-        <GlassButton
-          id="theme-settings-btn"
+      {/* Zone 3 (Right): Desktop Anywhere, Pop-out Mini-Bar, Export Menu, Sound & Settings */}
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        {/* Desktop Anywhere Hub (Extension + Windows F12 Companion + Mini-Bar) */}
+        <button
+          id="desktop-anywhere-btn"
           type="button"
-          material="tinted"
-          size="sm"
-          tempo="quick"
-          pull={false}
-          icon={<Palette aria-hidden="true" />}
-          className="workspace-settings-button"
-          style={{ backgroundColor: theme.accentColor, color: theme.accentText }}
-          onClick={onOpenSettings}
-          aria-label="সেটিংস"
+          onClick={onOpenDesktopAnywhere}
+          title="যেকোনো ওয়েবসাইট ও Windows অ্যাপে BangKey ব্যবহার করুন (F12)"
+          className="h-9 px-2.5 rounded-xl flex items-center gap-1.5 text-xs font-bangla font-medium transition-colors cursor-pointer border hover:brightness-110"
+          style={{
+            backgroundColor: theme.cardBg,
+            borderColor: theme.keyBorder,
+            color: theme.keyText,
+          }}
         >
-          <span className="hidden sm:inline">সেটিংস</span>
-        </GlassButton>
-        <PWAInstallButton theme={theme} />
+          <MonitorSmartphone className="w-3.5 h-3.5" style={{ color: theme.accentColor }} />
+          <span className="hidden lg:inline">যেকোনো অ্যাপে</span>
+        </button>
 
-        <GlassMenu tempo="quick">
-          <GlassMenuTrigger className="workspace-icon-button !h-10 !w-10 !px-0" aria-label="আরও কাজ" title="আরও কাজ">
-            <MoreHorizontal aria-hidden="true" />
-          </GlassMenuTrigger>
-          <GlassMenuContent align="end" className="w-64" aria-label="আরও কাজ">
-            <GlassMenuGroup>
-              <GlassMenuLabel>কীবোর্ডের আকার</GlassMenuLabel>
-              <GlassMenuRadioGroup value={keyboardScale} onValueChange={value => onKeyboardScaleChange(value as KeyboardScale)}>
-                <GlassMenuRadioItem value="compact">ছোট</GlassMenuRadioItem>
-                <GlassMenuRadioItem value="standard">মাঝারি</GlassMenuRadioItem>
-                <GlassMenuRadioItem value="spacious">বড়</GlassMenuRadioItem>
-              </GlassMenuRadioGroup>
-            </GlassMenuGroup>
-            {(onOpenJuktoborno || onOpenDictionary) && <GlassMenuSeparator />}
-            {onOpenJuktoborno && <GlassMenuItem onSelect={onOpenJuktoborno}><BookOpen aria-hidden="true" />যুক্তবর্ণ সহায়ক</GlassMenuItem>}
-            {onOpenDictionary && <GlassMenuItem onSelect={onOpenDictionary}><BookMarked aria-hidden="true" />ব্যক্তিগত অভিধান</GlassMenuItem>}
-            <GlassMenuCheckboxItem value="sound" checked={isSoundEnabled} onCheckedChange={onSoundToggle}>
-              {isSoundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
-              কীপ্রেস শব্দ
-            </GlassMenuCheckboxItem>
-            <GlassMenuSeparator />
-            <GlassMenuItem onSelect={onDockToggle}><Maximize2 aria-hidden="true" />{isDocked ? 'ভাসমান অবস্থান' : 'নিচে ডক করুন'}</GlassMenuItem>
-            <GlassMenuItem onSelect={onMinimizeToggle}><Minimize2 aria-hidden="true" />{isMinimized ? 'কীবোর্ড দেখান' : 'কীবোর্ড লুকান'}</GlassMenuItem>
-            {onToggleMiniWidget && <GlassMenuItem onSelect={onToggleMiniWidget}><Minimize2 aria-hidden="true" />{isMiniWidget ? 'পূর্ণ workspace' : 'ছোট workspace'}</GlassMenuItem>}
-            {onOpenCardExport && <GlassMenuItem onSelect={onOpenCardExport}><ImageIcon aria-hidden="true" />টাইপোগ্রাফি কার্ড</GlassMenuItem>}
-            <GlassMenuSub>
-              <GlassMenuSubTrigger>উইন্ডোর প্রস্থ</GlassMenuSubTrigger>
-              <GlassMenuSubContent>
-                <GlassMenuRadioGroup value={windowWidth} onValueChange={value => onWindowWidthChange(value as WindowWidth)}>
-                  <GlassMenuRadioItem value="compact">কমপ্যাক্ট</GlassMenuRadioItem>
-                  <GlassMenuRadioItem value="standard">স্ট্যান্ডার্ড</GlassMenuRadioItem>
-                  <GlassMenuRadioItem value="wide">প্রশস্ত</GlassMenuRadioItem>
-                  <GlassMenuRadioItem value="full">পূর্ণ প্রস্থ</GlassMenuRadioItem>
-                </GlassMenuRadioGroup>
-              </GlassMenuSubContent>
-            </GlassMenuSub>
-          </GlassMenuContent>
-        </GlassMenu>
+        {/* 1-Click Always-On-Top Floating Mini-Bar Pop-out */}
+        <button
+          id="floating-minibar-btn"
+          type="button"
+          onClick={onLaunchMiniBar}
+          title="ফ্লোটিং মিনি-বার খুলুন (Word/WhatsApp-এর ওপরে ভাসমান থাকবে)"
+          className="w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer border hover:brightness-110"
+          style={{
+            backgroundColor: isMiniBarActive ? theme.accentColor : theme.cardBg,
+            borderColor: isMiniBarActive ? theme.accentColor : theme.keyBorder,
+            color: isMiniBarActive ? theme.accentText : theme.keyText,
+          }}
+        >
+          <PictureInPicture2 className="w-4 h-4" />
+        </button>
+
+        {/* Consolidated Export Menu (Card Export + 80s Chiti PDF + Download TXT) */}
+        <div ref={exportMenuRef} className="relative">
+          <button
+            id="export-menu-btn"
+            type="button"
+            onClick={() => setIsExportOpen(prev => !prev)}
+            className="h-9 px-2.5 sm:px-3 rounded-xl flex items-center gap-1.5 text-xs font-bangla font-medium transition-colors cursor-pointer border hover:brightness-110"
+            style={{
+              backgroundColor: isExportOpen ? theme.suggestionActiveBg : theme.cardBg,
+              borderColor: isExportOpen ? `${theme.accentColor}66` : theme.keyBorder,
+              color: theme.keyText,
+            }}
+          >
+            <Share2 className="w-3.5 h-3.5" style={{ color: theme.accentColor }} />
+            <span className="hidden sm:inline">এক্সপোর্ট</span>
+            <ChevronDown
+              className={`w-3 h-3 opacity-60 transition-transform ${
+                isExportOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {isExportOpen && (
+            <div
+              className="absolute right-0 mt-2 w-60 rounded-2xl border shadow-2xl p-1.5 z-50 backdrop-blur-xl"
+              style={{
+                backgroundColor: theme.windowBg,
+                borderColor: theme.keyBorder,
+                color: theme.keyText,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setIsExportOpen(false);
+                  onOpenCardExport();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <div
+                  className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: `${theme.accentColor}20`, color: theme.accentColor }}
+                >
+                  <ImageIcon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold font-bangla">টাইপোগ্রাফি কার্ড (PNG)</div>
+                  <div className="text-[10.5px] opacity-60 font-bangla truncate">
+                    সোশ্যাল মিডিয়া পোস্টার তৈরি
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsExportOpen(false);
+                  onOpenChitiLikhun();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-amber-500/15 text-amber-400">
+                  <Mail className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold font-bangla">আশির দশকের চিঠি (PDF)</div>
+                  <div className="text-[10.5px] opacity-60 font-bangla truncate">
+                    নস্টালজিক বাংলা চিঠি ও খাম
+                  </div>
+                </div>
+              </button>
+
+              <div className="my-1 border-t" style={{ borderColor: theme.keyBorder }} />
+
+              <button
+                type="button"
+                disabled={!hasText}
+                onClick={() => {
+                  setIsExportOpen(false);
+                  onDownloadText();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <div
+                  className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: theme.cardBg, color: theme.keySubText }}
+                >
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold font-bangla">টেক্সট ফাইল (.txt)</div>
+                  <div className="text-[10.5px] opacity-60 font-bangla">ডিভাইসে সংরক্ষণ করুন</div>
+                </div>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Clean Native PWA Install */}
+        <PWAInstallButton theme={theme} variant="compact" />
+
+        {/* Sound Toggle */}
+        <button
+          id="sound-toggle-btn"
+          type="button"
+          onClick={onSoundToggle}
+          title={isSoundEnabled ? 'কীবোর্ড সাউন্ড বন্ধ করুন' : 'কীবোর্ড সাউন্ড চালু করুন'}
+          className="w-9 h-9 rounded-xl flex items-center justify-center transition-colors hover:bg-white/10 cursor-pointer"
+          style={{ color: isSoundEnabled ? theme.keyText : theme.keySubText }}
+        >
+          {isSoundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 opacity-50" />}
+        </button>
+
+        {/* Settings */}
+        <button
+          id="settings-toggle-btn"
+          type="button"
+          onClick={onOpenSettings}
+          title="সেটিংস, থিম ও ভয়েস রাম্বল"
+          className="w-9 h-9 rounded-xl flex items-center justify-center transition-colors hover:bg-white/10 cursor-pointer"
+          style={{ color: theme.keyText }}
+        >
+          <Settings className="w-4 h-4" />
+        </button>
       </div>
     </header>
   );

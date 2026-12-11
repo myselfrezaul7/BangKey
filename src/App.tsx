@@ -1,30 +1,35 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { TitleBar } from './components/TitleBar';
 import { PredictionBar } from './components/PredictionBar';
+import { VoiceDictationOverlay } from './components/VoiceDictationOverlay';
 import { VirtualKeyboard } from './components/VirtualKeyboard';
 import { EditorArea } from './components/EditorArea';
 import { JuktobornoDrawer } from './components/JuktobornoDrawer';
 import { ThemeCustomizerModal } from './components/ThemeCustomizerModal';
-import { PhoneticQuickBar } from './components/PhoneticQuickBar';
 import { EmojiPickerDrawer } from './components/EmojiPickerDrawer';
 import { DictionaryModal } from './components/DictionaryModal';
+import { ClipboardDrawer } from './components/ClipboardDrawer';
 import { CardExportModal } from './components/CardExportModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { PunctuationBar } from './components/PunctuationBar';
-import { PunctuationGuideModal } from './components/PunctuationGuideModal';
+import { ChitiLikhunModal } from './components/ChitiLikhunModal';
+import { FloatingMiniBar } from './components/FloatingMiniBar';
+import { DesktopAnywhereModal } from './components/DesktopAnywhereModal';
 import {
+  ClipboardHistoryItem,
   CustomDictionaryEntry,
   KeyboardMode,
   KeyboardScale,
   KeyDefinition,
   ThemeConfig,
+  VoiceRumbleSettings,
   WindowWidth,
 } from './types';
 import { THEME_PRESETS } from './data/themes';
-import { getContextualSuggestions } from './utils/predictionEngine';
+import { getContextualSuggestions, recordUserWordTransition } from './utils/predictionEngine';
 import { transliteratePhonetic } from './data/banglaPhonetic';
 import { playKeyClick } from './utils/audio';
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from './components/liquid-glass/glass-dialog';
+import { useVoiceDictation } from './hooks/useVoiceDictation';
 
 const DEFAULT_CUSTOM_DICTIONARY: CustomDictionaryEntry[] = [
   { id: '1', shortcut: 'asl', expansion: 'আসসালামু আলাইকুম', createdAt: Date.now() },
@@ -33,11 +38,18 @@ const DEFAULT_CUSTOM_DICTIONARY: CustomDictionaryEntry[] = [
   { id: '4', shortcut: 'bhalo', expansion: 'ভালো আছি', createdAt: Date.now() },
 ];
 
+const DEFAULT_VOICE_RUMBLE: VoiceRumbleSettings = {
+  hapticRumble: true,
+  visualRumble: true,
+  bassCue: true,
+  intensity: 'medium',
+};
+
 export default function App() {
   // Theme state
   const [activeTheme, setActiveTheme] = useState<ThemeConfig>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('bangla_kb_theme');
+      const saved = localStorage.getItem('bangla_kb_theme_v2');
       if (saved) {
         try {
           return JSON.parse(saved);
@@ -46,10 +58,10 @@ export default function App() {
         }
       }
     }
-    return THEME_PRESETS[0]; // Modern Subtle Obsidian default
+    return THEME_PRESETS[0];
   });
 
-  // Flexibility states
+  // Layout & Keyboard Preferences
   const [keyboardScale, setKeyboardScale] = useState<KeyboardScale>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('bangla_kb_scale');
@@ -70,42 +82,50 @@ export default function App() {
     return 'standard';
   });
 
+  const [voiceRumbleSettings, setVoiceRumbleSettings] = useState<VoiceRumbleSettings>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('bangla_voice_rumble');
+      if (saved) {
+        try {
+          return { ...DEFAULT_VOICE_RUMBLE, ...JSON.parse(saved) };
+        } catch {
+          // fallback
+        }
+      }
+    }
+    return DEFAULT_VOICE_RUMBLE;
+  });
+
   const [isEditorCollapsed, setIsEditorCollapsed] = useState<boolean>(false);
+  const [mode, setMode] = useState<KeyboardMode>('phonetic');
+  const [isSoundEnabled, setIsSoundEnabled] = useState<boolean>(true);
+  const [soundStyle, setSoundStyle] = useState<'mechanical' | 'soft' | 'bubble'>('soft');
+  const [showSubLabels, setShowSubLabels] = useState<boolean>(true);
 
-  // Keyboard configuration state
-  const [mode, setMode] = useState<KeyboardMode>(() => {
-    const saved = typeof window !== 'undefined' ? localStorage.getItem('bangla_kb_mode') : null;
-    return saved === 'touch' || saved === 'national' ? saved : 'phonetic';
-  });
-  const [isSoundEnabled, setIsSoundEnabled] = useState<boolean>(() => typeof window === 'undefined' || localStorage.getItem('bangla_kb_sound') !== 'false');
-  const [soundStyle, setSoundStyle] = useState<'mechanical' | 'soft' | 'bubble'>(() => {
-    const saved = typeof window !== 'undefined' ? localStorage.getItem('bangla_kb_sound_style') : null;
-    return saved === 'mechanical' || saved === 'bubble' ? saved : 'soft';
-  });
-  const [showSubLabels, setShowSubLabels] = useState<boolean>(() => typeof window === 'undefined' || localStorage.getItem('bangla_kb_sublabels') !== 'false');
-  const [isDocked, setIsDocked] = useState<boolean>(false);
-  const [isMinimized, setIsMinimized] = useState<boolean>(false);
-  const [isMiniWidget, setIsMiniWidget] = useState<boolean>(false);
-
-  // Modals and Drawers state
+  // Modals & Drawers
   const [isJuktobornoOpen, setIsJuktobornoOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isEmojiOpen, setIsEmojiOpen] = useState<boolean>(false);
   const [isDictionaryOpen, setIsDictionaryOpen] = useState<boolean>(false);
+  const [isClipboardOpen, setIsClipboardOpen] = useState<boolean>(false);
   const [isCardExportOpen, setIsCardExportOpen] = useState<boolean>(false);
-  const [isPunctuationGuideOpen, setIsPunctuationGuideOpen] = useState<boolean>(false);
-  const [isClearConfirmOpen, setIsClearConfirmOpen] = useState<boolean>(false);
+  const [isChitiLikhunOpen, setIsChitiLikhunOpen] = useState<boolean>(false);
+  const [isChitiFromCard, setIsChitiFromCard] = useState<boolean>(false);
+  const [isDesktopAnywhereOpen, setIsDesktopAnywhereOpen] = useState<boolean>(false);
 
-  // Smart Punctuation state: Auto-space after punctuation
-  const [autoSpacePunctuation, setAutoSpacePunctuation] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('bangla_autospace_punct');
-      return saved !== null ? saved === 'true' : true;
-    }
-    return true;
-  });
+  // Always-On-Top Floating Mini-Bar (Document Picture-in-Picture + fallback)
+  const [pipWindow, setPipWindow] = useState<Window | null>(null);
+  const [isInlineMiniBarOpen, setIsInlineMiniBarOpen] = useState<boolean>(false);
+  const [modeToast, setModeToast] = useState<string | null>(null);
+  const modeToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Custom Personal Dictionary state
+  const isPipSupported =
+    typeof window !== 'undefined' &&
+    'documentPictureInPicture' in window;
+
+  const [autoSpacePunctuation] = useState<boolean>(true);
+
+  // Custom Personal Dictionary
   const [customDictionary, setCustomDictionary] = useState<CustomDictionaryEntry[]>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('bangla_keyboard_dictionary');
@@ -120,53 +140,58 @@ export default function App() {
     return DEFAULT_CUSTOM_DICTIONARY;
   });
 
-  // Clipboard suggestion chip state
-  const [recentClipboard, setRecentClipboard] = useState<string | null>(null);
+  // Multi-Item Clipboard History
+  const [clipboardHistory, setClipboardHistory] = useState<ClipboardHistoryItem[]>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('bangla_clipboard_history');
+      if (saved) {
+        try {
+          return JSON.parse(saved);
+        } catch {
+          // fallback
+        }
+      }
+    }
+    return [];
+  });
 
-  // Editor and typing state
+  // Editor & Caret State
   const [text, setText] = useState<string>('আমার সোনার বাংলা, আমি তোমায় ভালোবাসি। ');
-  const [activeBuffer, setActiveBuffer] = useState<string>(''); // Currently typing English phonetic letters
+  const [cursorPos, setCursorPos] = useState<number>(39);
+  const [undoStack, setUndoStack] = useState<string[]>([]);
+  const [redoStack, setRedoStack] = useState<string[]>([]);
+  const bufferInsertIndexRef = useRef<number>(39);
+
+  const [activeBuffer, setActiveBuffer] = useState<string>('');
+  const [highlightedCandidateIndex, setHighlightedCandidateIndex] = useState<number>(0);
+  const [isNavigatingSuggestions, setIsNavigatingSuggestions] = useState<boolean>(false);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Calculate prediction candidates & next-character recommendations
-  const { wordCandidates, nextCharSuggestions } = getContextualSuggestions(
-    text,
-    activeBuffer,
-    customDictionary
-  );
-
-  // Real-time Bengali transliteration of the current English active buffer
-  const composingBangla = activeBuffer
-    ? wordCandidates[0]?.word || transliteratePhonetic(activeBuffer).primary
-    : '';
-
-  // Persist preferences
+  // Persist user preferences
   useEffect(() => {
-    localStorage.setItem('bangla_kb_theme', JSON.stringify(activeTheme));
+    localStorage.setItem('bangla_kb_theme_v2', JSON.stringify(activeTheme));
   }, [activeTheme]);
 
   useEffect(() => {
     localStorage.setItem('bangla_kb_scale', keyboardScale);
   }, [keyboardScale]);
 
-  useEffect(() => { localStorage.setItem('bangla_kb_mode', mode); }, [mode]);
-  useEffect(() => { localStorage.setItem('bangla_kb_sound', String(isSoundEnabled)); }, [isSoundEnabled]);
-  useEffect(() => { localStorage.setItem('bangla_kb_sound_style', soundStyle); }, [soundStyle]);
-  useEffect(() => { localStorage.setItem('bangla_kb_sublabels', String(showSubLabels)); }, [showSubLabels]);
-
   useEffect(() => {
     localStorage.setItem('bangla_kb_width', windowWidth);
   }, [windowWidth]);
+
+  useEffect(() => {
+    localStorage.setItem('bangla_voice_rumble', JSON.stringify(voiceRumbleSettings));
+  }, [voiceRumbleSettings]);
 
   useEffect(() => {
     localStorage.setItem('bangla_keyboard_dictionary', JSON.stringify(customDictionary));
   }, [customDictionary]);
 
   useEffect(() => {
-    localStorage.setItem('bangla_autospace_punct', String(autoSpacePunctuation));
-  }, [autoSpacePunctuation]);
+    localStorage.setItem('bangla_clipboard_history', JSON.stringify(clipboardHistory));
+  }, [clipboardHistory]);
 
-  // Audio trigger helper
   const triggerAudio = useCallback(
     (isSpecial = false) => {
       if (isSoundEnabled) {
@@ -176,159 +201,598 @@ export default function App() {
     [isSoundEnabled, soundStyle]
   );
 
-  // Commit chosen word to editor text
+  // Central caret-aware text mutation pipeline with Undo/Redo
+  const updateTextWithHistory = useCallback((nextText: string, newCursor?: number) => {
+    setText(prev => {
+      if (prev !== nextText) {
+        setUndoStack(u => [...u.slice(-40), prev]);
+        setRedoStack([]);
+      }
+      return nextText;
+    });
+    if (typeof newCursor === 'number') {
+      const clamped = Math.max(0, Math.min(nextText.length, newCursor));
+      setCursorPos(clamped);
+      requestAnimationFrame(() => {
+        if (editorRef.current) {
+          try {
+            editorRef.current.selectionStart = clamped;
+            editorRef.current.selectionEnd = clamped;
+          } catch {
+            // Ignore selection errors
+          }
+        }
+      });
+    }
+  }, []);
+
+  // Insert arbitrary text cleanly at the current caret (used by Voice, Clipboard, Emoji, Juktoborno)
+  const insertTextAtCaret = useCallback(
+    (chunk: string, addSmartSpaces = false) => {
+      if (!chunk) return;
+      const pos = editorRef.current?.selectionStart ?? cursorPos;
+      const safePos = Math.max(0, Math.min(text.length, pos));
+      const before = text.slice(0, safePos);
+      const after = text.slice(safePos);
+
+      const leadSpace =
+        addSmartSpaces && before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+      const trailSpace =
+        addSmartSpaces && after.length > 0 && !/^\s/.test(after) ? ' ' : '';
+
+      const inserted = `${leadSpace}${chunk}${trailSpace}`;
+      const nextText = before + inserted + after;
+      updateTextWithHistory(nextText, before.length + inserted.length);
+
+      if (editorRef.current) {
+        editorRef.current.focus();
+      }
+    },
+    [cursorPos, text, updateTextWithHistory]
+  );
+
+  // Real-time Bangla transliteration & contextual predictions
+  const rawTransliteration =
+    mode === 'phonetic' && activeBuffer ? transliteratePhonetic(activeBuffer).primary : '';
+
+  const { wordCandidates, nextCharSuggestions } = useMemo(
+    () =>
+      mode === 'phonetic'
+        ? getContextualSuggestions(text, activeBuffer, customDictionary, rawTransliteration, cursorPos)
+        : { wordCandidates: [], nextCharSuggestions: [] },
+    [mode, text, activeBuffer, customDictionary, rawTransliteration, cursorPos]
+  );
+
+  const composingBangla =
+    mode === 'phonetic' && activeBuffer
+      ? wordCandidates[highlightedCandidateIndex]?.word ||
+        wordCandidates[0]?.word ||
+        rawTransliteration
+      : '';
+
+  // Gboard Voice Dictation + Rumble Hook
+  const voiceDictation = useVoiceDictation({
+    rumbleSettings: voiceRumbleSettings,
+    onTranscriptReady: useCallback(
+      (transcript: string) => {
+        setActiveBuffer('');
+        insertTextAtCaret(transcript, true);
+      },
+      [insertTextAtCaret]
+    ),
+  });
+
+  const handleToggleVoice = useCallback(() => {
+    if (voiceDictation.isListening) {
+      voiceDictation.stopListening();
+    } else {
+      // Flush active phonetic buffer cleanly before dictating
+      if (activeBuffer && composingBangla) {
+        const insertIdx = Math.max(0, Math.min(text.length, bufferInsertIndexRef.current));
+        const nextText =
+          text.slice(0, insertIdx) + composingBangla + ' ' + text.slice(insertIdx);
+        updateTextWithHistory(nextText, insertIdx + composingBangla.length + 1);
+        setActiveBuffer('');
+      }
+      voiceDictation.startListening();
+    }
+  }, [voiceDictation, activeBuffer, composingBangla, text, updateTextWithHistory]);
+
+  // Mode switching (commits any active phonetic buffer first + crisp HUD toast)
+  const handleModeChange = useCallback(
+    (nextMode: KeyboardMode) => {
+      if (nextMode === mode) return;
+      triggerAudio(true);
+      if (activeBuffer && composingBangla) {
+        const insertIdx = Math.max(0, Math.min(text.length, bufferInsertIndexRef.current));
+        const nextText = text.slice(0, insertIdx) + composingBangla + text.slice(insertIdx);
+        updateTextWithHistory(nextText, insertIdx + composingBangla.length);
+        setActiveBuffer('');
+      }
+      setMode(nextMode);
+      setModeToast(nextMode === 'phonetic' ? 'F12 • বাংলা ফনেটিক চালু' : 'F12 • English (ABC)');
+      if (modeToastTimerRef.current) clearTimeout(modeToastTimerRef.current);
+      modeToastTimerRef.current = setTimeout(() => setModeToast(null), 1600);
+    },
+    [mode, activeBuffer, composingBangla, text, updateTextWithHistory, triggerAudio]
+  );
+
+  // Global F12 Avro-style language toggle anywhere inside BangKey
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F12' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        handleModeChange(mode === 'phonetic' ? 'english' : 'phonetic');
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, [handleModeChange, mode]);
+
+  // Launch or toggle Always-On-Top Floating Mini-Bar via Document Picture-in-Picture
+  const handleLaunchMiniBar = useCallback(async () => {
+    // If already open, close it
+    if (pipWindow && !pipWindow.closed) {
+      pipWindow.close();
+      setPipWindow(null);
+      return;
+    }
+    if (isInlineMiniBarOpen) {
+      setIsInlineMiniBarOpen(false);
+      return;
+    }
+
+    const docPip = (
+      window as unknown as {
+        documentPictureInPicture?: {
+          requestWindow: (opts: { width: number; height: number }) => Promise<Window>;
+        };
+      }
+    ).documentPictureInPicture;
+
+    if (docPip) {
+      try {
+        const win = await docPip.requestWindow({ width: 470, height: 220 });
+        // Clone stylesheets & fonts so PiP window matches BangKey theme identically
+        Array.from(document.styleSheets).forEach(sheet => {
+          try {
+            if (sheet.href) {
+              const link = win.document.createElement('link');
+              link.rel = 'stylesheet';
+              link.href = sheet.href;
+              win.document.head.appendChild(link);
+            } else if (sheet.cssRules) {
+              const style = win.document.createElement('style');
+              style.textContent = Array.from(sheet.cssRules)
+                .map(r => r.cssText)
+                .join('\n');
+              win.document.head.appendChild(style);
+            }
+          } catch {
+            // Ignore cross-origin stylesheet inspection restrictions
+          }
+        });
+        win.document.title = 'BangKey Mini (F12)';
+        win.document.body.style.margin = '0';
+        win.document.body.style.overflow = 'hidden';
+
+        win.addEventListener('pagehide', () => {
+          setPipWindow(null);
+        });
+        setPipWindow(win);
+        return;
+      } catch {
+        // Fall through to compact inline mini-bar if PiP blocked in iframe
+      }
+    }
+
+    setIsInlineMiniBarOpen(true);
+  }, [pipWindow, isInlineMiniBarOpen]);
+
+  const handleCloseMiniBar = useCallback(() => {
+    if (pipWindow && !pipWindow.closed) {
+      pipWindow.close();
+    }
+    setPipWindow(null);
+    setIsInlineMiniBarOpen(false);
+    window.focus();
+  }, [pipWindow]);
+
+  useEffect(() => {
+    return () => {
+      if (modeToastTimerRef.current) clearTimeout(modeToastTimerRef.current);
+    };
+  }, []);
+
+  // Undo & Redo
+  const handleUndo = useCallback(() => {
+    if (undoStack.length === 0) return;
+    triggerAudio(true);
+    const prev = undoStack[undoStack.length - 1];
+    setRedoStack(r => [...r, text]);
+    setUndoStack(u => u.slice(0, -1));
+    setText(prev);
+    setCursorPos(prev.length);
+    setActiveBuffer('');
+  }, [undoStack, text, triggerAudio]);
+
+  const handleRedo = useCallback(() => {
+    if (redoStack.length === 0) return;
+    triggerAudio(true);
+    const next = redoStack[redoStack.length - 1];
+    setUndoStack(u => [...u, text]);
+    setRedoStack(r => r.slice(0, -1));
+    setText(next);
+    setCursorPos(next.length);
+    setActiveBuffer('');
+  }, [redoStack, text, triggerAudio]);
+
+  // Spacebar Trackpad Cursor Movement
+  const handleMoveCursor = useCallback(
+    (delta: number) => {
+      if (activeBuffer) {
+        const insertIdx = Math.max(0, Math.min(text.length, bufferInsertIndexRef.current));
+        const nextText = text.slice(0, insertIdx) + composingBangla + text.slice(insertIdx);
+        const committedPos = insertIdx + composingBangla.length;
+        setActiveBuffer('');
+        updateTextWithHistory(nextText, committedPos + delta);
+        return;
+      }
+
+      const current = editorRef.current?.selectionStart ?? cursorPos;
+      const nextPos = Math.max(0, Math.min(text.length, current + delta));
+      setCursorPos(nextPos);
+      if (editorRef.current) {
+        editorRef.current.focus();
+        try {
+          editorRef.current.selectionStart = nextPos;
+          editorRef.current.selectionEnd = nextPos;
+        } catch {
+          // Ignore
+        }
+      }
+    },
+    [activeBuffer, composingBangla, cursorPos, text, updateTextWithHistory]
+  );
+
+  // Backspace Swipe-Left Whole Word Delete
+  const handleDeleteWord = useCallback(() => {
+    if (activeBuffer.length > 0) {
+      setActiveBuffer('');
+      setHighlightedCandidateIndex(0);
+      return;
+    }
+
+    const pos = editorRef.current?.selectionStart ?? cursorPos;
+    const safePos = Math.max(0, Math.min(text.length, pos));
+    if (safePos === 0) return;
+
+    const before = text.slice(0, safePos);
+    const after = text.slice(safePos);
+
+    // Strip trailing whitespace then the last word token
+    const trimmed = before.replace(/[ \t]+$/, '');
+    const cutIdx = trimmed.search(/[^\s]+$/);
+    const nextBefore = cutIdx >= 0 ? trimmed.slice(0, cutIdx) : trimmed.slice(0, Math.max(0, trimmed.length - 1));
+
+    const nextText = nextBefore + after;
+    updateTextWithHistory(nextText, nextBefore.length);
+  }, [activeBuffer, cursorPos, text, updateTextWithHistory]);
+
+  // Clipboard History Management
+  const handleAddClipboardItem = useCallback((clipText: string) => {
+    const clean = clipText.trim();
+    if (!clean) return;
+    setClipboardHistory(prev => {
+      const existing = prev.find(i => i.text === clean);
+      if (existing) {
+        return [
+          { ...existing, timestamp: Date.now() },
+          ...prev.filter(i => i.id !== existing.id),
+        ];
+      }
+      const next: ClipboardHistoryItem = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        text: clean,
+        timestamp: Date.now(),
+        pinned: false,
+      };
+      return [next, ...prev].slice(0, 25);
+    });
+  }, []);
+
+  const handleTogglePinClip = useCallback((id: string) => {
+    setClipboardHistory(prev =>
+      prev.map(item => (item.id === id ? { ...item, pinned: !item.pinned } : item))
+    );
+  }, []);
+
+  const handleDeleteClip = useCallback((id: string) => {
+    setClipboardHistory(prev => prev.filter(item => item.id !== id));
+  }, []);
+
+  const handleClearUnpinnedClips = useCallback(() => {
+    setClipboardHistory(prev => prev.filter(item => item.pinned));
+  }, []);
+
+  // Commit chosen word to editor text with caret-awareness
   const handleSelectWord = useCallback(
     (chosenWord: string) => {
       triggerAudio(true);
-      setText(prev => {
-        const needsSpace = prev.length > 0 && !prev.endsWith(' ') && !prev.endsWith('\n');
-        return prev + (needsSpace ? ' ' : '') + chosenWord + ' ';
-      });
+      const isComposing = activeBuffer.length > 0;
+      const insertPos = isComposing
+        ? Math.max(0, Math.min(text.length, bufferInsertIndexRef.current))
+        : Math.max(0, Math.min(text.length, editorRef.current?.selectionStart ?? cursorPos));
+
+      const before = text.slice(0, insertPos);
+      const after = text.slice(insertPos);
+
+      const cleanTokens = before
+        .trim()
+        .split(/\s+/)
+        .map(w => w.replace(/[।,\.?!:;"'“”‘’()\[\]{}\-—]/g, '').trim())
+        .filter(Boolean);
+      const lastPrevWord = cleanTokens.length > 0 ? cleanTokens[cleanTokens.length - 1] : '';
+
+      let nextText = '';
+      let nextCursor = 0;
+
+      if (!isComposing && before.length > 0 && !/\s$/.test(before)) {
+        const lastSpaceIdx = Math.max(before.lastIndexOf(' '), before.lastIndexOf('\n'));
+        const prefix = lastSpaceIdx >= 0 ? before.slice(0, lastSpaceIdx + 1) : '';
+        const needsTrailingSpace = !after.startsWith(' ');
+        nextText = prefix + chosenWord + (needsTrailingSpace ? ' ' : '') + after;
+        nextCursor = prefix.length + chosenWord.length + (needsTrailingSpace ? 1 : 0);
+      } else {
+        const needsPrecedingSpace =
+          before.length > 0 && !before.endsWith(' ') && !before.endsWith('\n');
+        const needsTrailingSpace = !after.startsWith(' ');
+        const insertChunk =
+          (needsPrecedingSpace ? ' ' : '') + chosenWord + (needsTrailingSpace ? ' ' : '');
+        nextText = before + insertChunk + after;
+        nextCursor = before.length + insertChunk.length;
+      }
+
+      if (lastPrevWord) {
+        recordUserWordTransition(lastPrevWord, chosenWord);
+      }
+
+      updateTextWithHistory(nextText, nextCursor);
       setActiveBuffer('');
+      setHighlightedCandidateIndex(0);
+      setIsNavigatingSuggestions(false);
       if (editorRef.current) {
         editorRef.current.focus();
       }
     },
-    [triggerAudio]
+    [activeBuffer, text, cursorPos, updateTextWithHistory, triggerAudio]
   );
 
-  // Append a next-character recommendation directly
+  // Append next-character / kar suggestion directly at caret
   const handleSelectChar = useCallback(
     (char: string) => {
       triggerAudio(false);
-      setText(prev => prev + char);
+      const insertPos = Math.max(
+        0,
+        Math.min(text.length, editorRef.current?.selectionStart ?? cursorPos)
+      );
+      const before = text.slice(0, insertPos);
+      const after = text.slice(insertPos);
+
+      const lastChar = before.slice(-1);
+      const isConsonant = /[\u0995-\u09B9\u09DC-\u09DF]/.test(lastChar);
+
+      let nextText = '';
+      let nextCursor = insertPos;
+
+      if (isConsonant && char.length > 1 && (char.startsWith(lastChar) || char.includes('্'))) {
+        nextText = before.slice(0, -1) + char + after;
+        nextCursor = insertPos - 1 + char.length;
+      } else {
+        nextText = before + char + after;
+        nextCursor = insertPos + char.length;
+      }
+
+      updateTextWithHistory(nextText, nextCursor);
       if (editorRef.current) {
         editorRef.current.focus();
       }
     },
-    [triggerAudio]
+    [text, cursorPos, updateTextWithHistory, triggerAudio]
   );
 
-  // Insert Bengali & Universal punctuation with smart spacing and quote pairing
+  // Smart punctuation insertion at caret
   const handleInsertPunctuation = useCallback(
     (punc: string, options?: { raw?: boolean; noSpace?: boolean }) => {
       triggerAudio(true);
 
-      // 1. If user is currently typing a phonetic word (activeBuffer), commit it first
       let committedWord = '';
+      let insertPos = editorRef.current?.selectionStart ?? cursorPos;
+
       if (activeBuffer) {
-        committedWord = wordCandidates[0]?.word || composingBangla;
+        committedWord =
+          wordCandidates[highlightedCandidateIndex]?.word ||
+          wordCandidates[0]?.word ||
+          composingBangla;
+        insertPos = bufferInsertIndexRef.current;
         setActiveBuffer('');
+        setHighlightedCandidateIndex(0);
       }
 
-      setText(prev => {
-        let base = prev;
-        if (committedWord) {
-          base = base + committedWord;
-        }
+      const safePos = Math.max(0, Math.min(text.length, insertPos));
+      let before = text.slice(0, safePos);
+      const after = text.slice(safePos);
 
-        let symbol = punc;
-        let addTrailingSpace = autoSpacePunctuation && !options?.noSpace;
+      if (committedWord) {
+        before = before + committedWord;
+      }
 
-        if (punc === '“ ”') {
-          // Smart quote: open quote if starting or following whitespace; close quote otherwise
-          if (!base || /\s$/.test(base)) {
-            symbol = '“';
-            addTrailingSpace = false;
-          } else {
-            symbol = '”';
-          }
-        } else if (punc === '‘ ’') {
-          if (!base || /\s$/.test(base)) {
-            symbol = '‘';
-            addTrailingSpace = false;
-          } else {
-            symbol = '’';
-          }
-        } else if (punc === '( )') {
-          if (!base || /\s$/.test(base)) {
-            symbol = '(';
-            addTrailingSpace = false;
-          } else {
-            symbol = ')';
-          }
-        } else if (punc === '.') {
-          // English dot: never add trailing space (for domains or decimals)
+      let symbol = punc;
+      let addTrailingSpace = autoSpacePunctuation && !options?.noSpace;
+
+      if (punc === '“ ”') {
+        if (!before || /\s$/.test(before)) {
+          symbol = '“';
           addTrailingSpace = false;
-        } else if (punc === '-') {
+        } else {
+          symbol = '”';
+        }
+      } else if (punc === '‘ ’') {
+        if (!before || /\s$/.test(before)) {
+          symbol = '‘';
           addTrailingSpace = false;
-        } else if (punc === '৳') {
-          // Currency symbol: ensure clean spacing before if preceded by word
-          const needsPrecedingSpace = base.length > 0 && !/\s$/.test(base) && !/[0-9]/.test(base.slice(-1));
-          return base + (needsPrecedingSpace ? ' ৳' : '৳');
+        } else {
+          symbol = '’';
         }
-
-        // For terminal/pause marks (। , ? ! : ; — ॥ …): trim accidental trailing spaces before attaching
-        if (/^[।,\?!:;—॥…]$/.test(symbol) || symbol === '”' || symbol === '’' || symbol === ')') {
-          base = base.trimEnd();
+      } else if (punc === '( )') {
+        if (!before || /\s$/.test(before)) {
+          symbol = '(';
+          addTrailingSpace = false;
+        } else {
+          symbol = ')';
         }
+      } else if (punc === '.' || punc === '-') {
+        addTrailingSpace = false;
+      } else if (punc === '৳') {
+        const needsPrecedingSpace =
+          before.length > 0 && !/\s$/.test(before) && !/[0-9]/.test(before.slice(-1));
+        const insertSymbol = needsPrecedingSpace ? ' ৳' : '৳';
+        const nextText = before + insertSymbol + after;
+        updateTextWithHistory(nextText, before.length + insertSymbol.length);
+        return;
+      }
 
-        return base + symbol + (addTrailingSpace ? ' ' : '');
-      });
+      if (
+        /^[।,\?!:;—॥…]$/.test(symbol) ||
+        symbol === '”' ||
+        symbol === '’' ||
+        symbol === ')'
+      ) {
+        before = before.trimEnd();
+      }
 
+      const punctuationChunk = symbol + (addTrailingSpace ? ' ' : '');
+      const nextText = before + punctuationChunk + after;
+      const nextCursor = before.length + punctuationChunk.length;
+
+      updateTextWithHistory(nextText, nextCursor);
       if (editorRef.current) {
         editorRef.current.focus();
       }
     },
-    [activeBuffer, wordCandidates, composingBangla, autoSpacePunctuation, triggerAudio]
+    [
+      activeBuffer,
+      cursorPos,
+      text,
+      wordCandidates,
+      highlightedCandidateIndex,
+      composingBangla,
+      autoSpacePunctuation,
+      updateTextWithHistory,
+      triggerAudio,
+    ]
   );
 
-  // Handle Text Area Change (safely resetting buffer on clear)
-  const handleTextChange = useCallback((newText: string) => {
-    setText(newText);
-    if (!newText) {
-      setActiveBuffer('');
-    }
-  }, []);
+  const handleTextChange = useCallback(
+    (newText: string) => {
+      updateTextWithHistory(newText, newText.length);
+      if (!newText) {
+        setActiveBuffer('');
+      }
+    },
+    [updateTextWithHistory]
+  );
 
-  // Virtual Key Press Handler
+  const handleDownloadText = useCallback(() => {
+    if (!text.trim()) return;
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `BangKey_Doc_${new Date().toISOString().slice(0, 10)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [text]);
+
+  // Virtual Keyboard Press Handler (handles both Phonetic & English modes)
   const handleVirtualKeyPress = useCallback(
     (key: KeyDefinition) => {
       triggerAudio(key.type === 'action' || key.type === 'space' || key.type === 'enter');
 
-      // 0. Action or modifier keys must NEVER be typed into the editor.
       if (key.type === 'action' || key.type === 'modifier') {
-        if (key.code === 'JuktoAssist') {
-          setIsJuktobornoOpen(true);
-        }
         return;
       }
 
-      // 1. Backspace Key
+      // 1. Backspace
       if (key.type === 'backspace' || key.code === 'Backspace') {
         if (activeBuffer.length > 0) {
           setActiveBuffer(prev => prev.slice(0, -1));
+          setHighlightedCandidateIndex(0);
         } else {
-          setText(prev => prev.slice(0, -1));
+          const currentPos = editorRef.current?.selectionStart ?? cursorPos;
+          const currentEnd = editorRef.current?.selectionEnd ?? currentPos;
+          if (currentEnd > currentPos) {
+            const nextText = text.slice(0, currentPos) + text.slice(currentEnd);
+            updateTextWithHistory(nextText, currentPos);
+          } else if (currentPos > 0) {
+            const nextText = text.slice(0, currentPos - 1) + text.slice(currentPos);
+            updateTextWithHistory(nextText, currentPos - 1);
+          }
         }
         return;
       }
 
-      // 2. Enter / Return Key
+      // 2. Enter
       if (key.type === 'enter' || key.code === 'Enter') {
         if (activeBuffer) {
-          const topCandidate = wordCandidates[0]?.word || composingBangla;
-          setText(prev => prev + topCandidate + '\n');
+          const topCandidate =
+            wordCandidates[highlightedCandidateIndex]?.word ||
+            wordCandidates[0]?.word ||
+            composingBangla;
+          const insertIdx = Math.max(0, Math.min(text.length, bufferInsertIndexRef.current));
+          const before = text.slice(0, insertIdx);
+          const after = text.slice(insertIdx);
+          const nextText = before + topCandidate + '\n' + after;
+          updateTextWithHistory(nextText, before.length + topCandidate.length + 1);
           setActiveBuffer('');
+          setHighlightedCandidateIndex(0);
         } else {
-          setText(prev => prev + '\n');
+          const currentPos = Math.max(
+            0,
+            Math.min(text.length, editorRef.current?.selectionStart ?? cursorPos)
+          );
+          const nextText = text.slice(0, currentPos) + '\n' + text.slice(currentPos);
+          updateTextWithHistory(nextText, currentPos + 1);
         }
         return;
       }
 
-      // 3. Spacebar: commits the top candidate in Gboard mode
+      // 3. Space
       if (key.type === 'space' || key.code === 'Space') {
         if (activeBuffer) {
-          const topCandidate = wordCandidates[0]?.word || composingBangla;
-          setText(prev => prev + topCandidate + ' ');
-          setActiveBuffer('');
+          const topCandidate =
+            wordCandidates[highlightedCandidateIndex]?.word ||
+            wordCandidates[0]?.word ||
+            composingBangla;
+          handleSelectWord(topCandidate);
         } else {
-          setText(prev => prev + ' ');
+          const currentPos = Math.max(
+            0,
+            Math.min(text.length, editorRef.current?.selectionStart ?? cursorPos)
+          );
+          const nextText = text.slice(0, currentPos) + ' ' + text.slice(currentPos);
+          updateTextWithHistory(nextText, currentPos + 1);
         }
         return;
       }
 
-      // 4. Dedicated Punctuation keys handling (Direct & Touch)
+      // 4. Direct English mode typing
+      if (mode === 'english') {
+        insertTextAtCaret(key.primary, false);
+        return;
+      }
+
+      // 5. Dedicated Punctuation keys in Phonetic mode
       if (
         key.code === 'Period' ||
         key.code === 'Comma' ||
@@ -341,78 +805,191 @@ export default function App() {
         key.primary === ';' ||
         key.primary === ':'
       ) {
-        const puncToInsert =
-          key.primary === '.' || key.code === 'Period'
-            ? '।'
-            : key.primary;
+        const puncToInsert = key.primary === '.' || key.code === 'Period' ? '।' : key.primary;
         handleInsertPunctuation(puncToInsert);
         return;
       }
 
-      // 5. In Touch Mode (Direct Bangla characters)
-      if (mode === 'touch') {
-        setText(prev => prev + key.primary);
-        return;
-      }
-
-      // 6. In Phonetic Mode (English letter inputs)
-      if (mode === 'phonetic') {
-        if (/^[a-zA-Z]$/.test(key.primary)) {
-          setActiveBuffer(prev => prev + key.primary.toLowerCase());
+      // 6. Phonetic Latin input (case-preserving for Avro retroflexes)
+      if (/^[a-zA-Z]$/.test(key.primary)) {
+        if (activeBuffer === '') {
+          bufferInsertIndexRef.current = editorRef.current?.selectionStart ?? cursorPos;
+        }
+        setActiveBuffer(prev => prev + key.primary);
+        setHighlightedCandidateIndex(0);
+      } else {
+        if (activeBuffer) {
+          const topCandidate =
+            wordCandidates[highlightedCandidateIndex]?.word ||
+            wordCandidates[0]?.word ||
+            composingBangla;
+          const insertIdx = Math.max(0, Math.min(text.length, bufferInsertIndexRef.current));
+          const before = text.slice(0, insertIdx);
+          const after = text.slice(insertIdx);
+          const nextText = before + topCandidate + key.primary + after;
+          updateTextWithHistory(
+            nextText,
+            before.length + topCandidate.length + key.primary.length
+          );
+          setActiveBuffer('');
+          setHighlightedCandidateIndex(0);
         } else {
-          if (activeBuffer) {
-            const topCandidate = wordCandidates[0]?.word || composingBangla;
-            setText(prev => prev + topCandidate + key.primary);
-            setActiveBuffer('');
-          } else {
-            setText(prev => prev + key.primary);
-          }
+          insertTextAtCaret(key.primary, false);
         }
       }
     },
-    [activeBuffer, wordCandidates, composingBangla, mode, handleInsertPunctuation, triggerAudio]
+    [
+      mode,
+      activeBuffer,
+      cursorPos,
+      text,
+      wordCandidates,
+      composingBangla,
+      highlightedCandidateIndex,
+      handleInsertPunctuation,
+      handleSelectWord,
+      insertTextAtCaret,
+      updateTextWithHistory,
+      triggerAudio,
+    ]
   );
 
-  // Physical Keyboard Interception inside Editor Area
+  // Physical Keyboard Interception inside Editor
   const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (mode !== 'phonetic') return;
+    // Ctrl+Space toggles Bangla Phonetic <-> English seamlessly
+    if ((e.ctrlKey || e.metaKey) && e.code === 'Space') {
+      e.preventDefault();
+      handleModeChange(mode === 'phonetic' ? 'english' : 'phonetic');
+      return;
+    }
 
-    // 1. Space: commit candidate
-    if (e.key === ' ' || e.code === 'Space') {
+    // Undo / Redo shortcuts work in both modes
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+      e.preventDefault();
+      if (e.shiftKey) {
+        handleRedo();
+      } else {
+        handleUndo();
+      }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) {
+      e.preventDefault();
+      handleRedo();
+      return;
+    }
+
+    if (mode !== 'phonetic') {
+      triggerAudio(false);
+      return;
+    }
+
+    if (wordCandidates.length > 0) {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        setIsNavigatingSuggestions(true);
+        setHighlightedCandidateIndex(prev => (prev + 1) % Math.min(wordCandidates.length, 8));
+        return;
+      }
+      if (activeBuffer && wordCandidates.length > 1) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          setIsNavigatingSuggestions(true);
+          setHighlightedCandidateIndex(prev => (prev + 1) % Math.min(wordCandidates.length, 8));
+          return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          setIsNavigatingSuggestions(true);
+          setHighlightedCandidateIndex(
+            prev => (prev - 1 + Math.min(wordCandidates.length, 8)) % Math.min(wordCandidates.length, 8)
+          );
+          return;
+        }
+      } else if (isNavigatingSuggestions) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          setHighlightedCandidateIndex(prev => (prev + 1) % Math.min(wordCandidates.length, 8));
+          return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          setHighlightedCandidateIndex(
+            prev => (prev - 1 + Math.min(wordCandidates.length, 8)) % Math.min(wordCandidates.length, 8)
+          );
+          return;
+        }
+      }
+    }
+
+    if (e.key === 'Escape') {
       if (activeBuffer) {
         e.preventDefault();
-        triggerAudio(true);
-        const topCandidate = wordCandidates[0]?.word || composingBangla;
-        setText(prev => prev + topCandidate + ' ');
         setActiveBuffer('');
+        setHighlightedCandidateIndex(0);
+        setIsNavigatingSuggestions(false);
+        return;
+      }
+      if (isNavigatingSuggestions) {
+        e.preventDefault();
+        setIsNavigatingSuggestions(false);
+        setHighlightedCandidateIndex(0);
         return;
       }
     }
 
-    // 2. Enter: commit candidate + newline
+    if (e.key === ' ' || e.code === 'Space') {
+      if (activeBuffer) {
+        e.preventDefault();
+        const topCandidate =
+          wordCandidates[highlightedCandidateIndex]?.word ||
+          wordCandidates[0]?.word ||
+          composingBangla;
+        handleSelectWord(topCandidate);
+        return;
+      }
+      if (isNavigatingSuggestions && wordCandidates[highlightedCandidateIndex]) {
+        e.preventDefault();
+        handleSelectWord(wordCandidates[highlightedCandidateIndex].word);
+        return;
+      }
+    }
+
     if (e.key === 'Enter') {
       if (activeBuffer) {
         e.preventDefault();
         triggerAudio(true);
-        const topCandidate = wordCandidates[0]?.word || composingBangla;
-        setText(prev => prev + topCandidate + '\n');
+        const topCandidate =
+          wordCandidates[highlightedCandidateIndex]?.word ||
+          wordCandidates[0]?.word ||
+          composingBangla;
+        const insertIdx = Math.max(0, Math.min(text.length, bufferInsertIndexRef.current));
+        const before = text.slice(0, insertIdx);
+        const after = text.slice(insertIdx);
+        const nextText = before + topCandidate + '\n' + after;
+        updateTextWithHistory(nextText, before.length + topCandidate.length + 1);
         setActiveBuffer('');
+        setHighlightedCandidateIndex(0);
+        setIsNavigatingSuggestions(false);
         return;
       }
-    }
-
-    // 3. Backspace: peel active phonetic buffer first
-    if (e.key === 'Backspace') {
-      if (activeBuffer.length > 0) {
+      if (isNavigatingSuggestions && wordCandidates[highlightedCandidateIndex]) {
         e.preventDefault();
-        triggerAudio(false);
-        setActiveBuffer(prev => prev.slice(0, -1));
+        handleSelectWord(wordCandidates[highlightedCandidateIndex].word);
         return;
       }
     }
 
-    // 4. Number keys 1-9 to pick candidate directly
-    if (/^[1-9]$/.test(e.key) && activeBuffer && wordCandidates.length > 0) {
+    if (e.key === 'Backspace' && activeBuffer.length > 0) {
+      e.preventDefault();
+      triggerAudio(false);
+      setActiveBuffer(prev => prev.slice(0, -1));
+      setHighlightedCandidateIndex(0);
+      setIsNavigatingSuggestions(false);
+      return;
+    }
+
+    if (/^[1-9]$/.test(e.key) && (activeBuffer || isNavigatingSuggestions) && wordCandidates.length > 0) {
       const idx = parseInt(e.key, 10) - 1;
       if (wordCandidates[idx]) {
         e.preventDefault();
@@ -421,119 +998,67 @@ export default function App() {
       }
     }
 
-    // 5. English letters (A-Z, a-z) typed on physical keyboard
     if (/^[a-zA-Z]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       triggerAudio(false);
+      if (activeBuffer === '') {
+        bufferInsertIndexRef.current = e.currentTarget.selectionStart ?? cursorPos;
+      }
       setActiveBuffer(prev => prev + e.key);
+      setHighlightedCandidateIndex(0);
       return;
     }
 
-    // 6. Ultra-Simple Physical Keyboard Punctuation Handling
-    // 6.1 Period ('.'): single dot = Dari ('।'), consecutive dot ('..') = English dot ('.'), triple = ('…'), quadruple = ('॥')
     if (e.key === '.') {
       e.preventDefault();
       triggerAudio(true);
-
-      // Check consecutive dot replacements
       if (!activeBuffer && (text.endsWith('। ') || text.endsWith('।'))) {
-        setText(prev => prev.replace(/[। ]+$/, '.'));
+        updateTextWithHistory(text.replace(/[। ]+$/, '.'));
         return;
       }
       if (!activeBuffer && text.endsWith('.')) {
-        setText(prev => prev.slice(0, -1) + '…');
+        updateTextWithHistory(text.slice(0, -1) + '…');
         return;
       }
       if (!activeBuffer && text.endsWith('…')) {
-        setText(prev => prev.slice(0, -1) + '॥ ');
+        updateTextWithHistory(text.slice(0, -1) + '॥ ');
         return;
       }
-
       handleInsertPunctuation('।');
       return;
     }
 
-    // 6.2 Comma (',')
-    if (e.key === ',') {
+    const directPunctMap: Record<string, string> = {
+      ',': ',',
+      '?': '?',
+      '!': '!',
+      $: '৳',
+      ':': ':',
+      ';': ';',
+      '"': '“ ”',
+      "'": '‘ ’',
+      '(': '(',
+      ')': ')',
+    };
+    if (directPunctMap[e.key]) {
       e.preventDefault();
-      handleInsertPunctuation(',');
+      handleInsertPunctuation(directPunctMap[e.key]);
       return;
     }
 
-    // 6.3 Question mark ('?')
-    if (e.key === '?') {
-      e.preventDefault();
-      handleInsertPunctuation('?');
-      return;
-    }
-
-    // 6.4 Exclamation mark ('!')
-    if (e.key === '!') {
-      e.preventDefault();
-      handleInsertPunctuation('!');
-      return;
-    }
-
-    // 6.5 Dollar sign ('$') -> Bangla Taka ('৳')
-    if (e.key === '$') {
-      e.preventDefault();
-      handleInsertPunctuation('৳');
-      return;
-    }
-
-    // 6.6 Colon (':')
-    if (e.key === ':') {
-      e.preventDefault();
-      handleInsertPunctuation(':');
-      return;
-    }
-
-    // 6.7 Semicolon (';')
-    if (e.key === ';') {
-      e.preventDefault();
-      handleInsertPunctuation(';');
-      return;
-    }
-
-    // 6.8 Smart double quotes ('"')
-    if (e.key === '"') {
-      e.preventDefault();
-      handleInsertPunctuation('“ ”');
-      return;
-    }
-
-    // 6.9 Smart single quotes ("'")
-    if (e.key === "'") {
-      e.preventDefault();
-      handleInsertPunctuation('‘ ’');
-      return;
-    }
-
-    // 6.10 Parentheses ('(' and ')')
-    if (e.key === '(') {
-      e.preventDefault();
-      handleInsertPunctuation('(');
-      return;
-    }
-    if (e.key === ')') {
-      e.preventDefault();
-      handleInsertPunctuation(')');
-      return;
-    }
-
-    // 6.11 Hyphen / Dash ('-')
     if (e.key === '-') {
-      // Double dash '--' converts to em-dash '—'
       if (!activeBuffer && text.endsWith('-')) {
         e.preventDefault();
         triggerAudio(true);
-        setText(prev => prev.slice(0, -1) + '— ');
+        updateTextWithHistory(text.slice(0, -1) + '— ');
         return;
       }
       if (activeBuffer) {
         e.preventDefault();
         const topCandidate = wordCandidates[0]?.word || composingBangla;
-        setText(prev => prev + topCandidate + '-');
+        const insertIdx = Math.max(0, Math.min(text.length, bufferInsertIndexRef.current));
+        const nextText = text.slice(0, insertIdx) + topCandidate + '-' + text.slice(insertIdx);
+        updateTextWithHistory(nextText, insertIdx + topCandidate.length + 1);
         setActiveBuffer('');
         return;
       }
@@ -542,11 +1067,18 @@ export default function App() {
     triggerAudio(false);
   };
 
-  const handleUpdateThemeProperty = <K extends keyof ThemeConfig>(key: K, value: ThemeConfig[K]) => {
+  const handleUpdateThemeProperty = <K extends keyof ThemeConfig>(
+    key: K,
+    value: ThemeConfig[K]
+  ) => {
     setActiveTheme(prev => ({
       ...prev,
       [key]: value,
     }));
+  };
+
+  const handleUpdateRumbleSettings = (patch: Partial<VoiceRumbleSettings>) => {
+    setVoiceRumbleSettings(prev => ({ ...prev, ...patch }));
   };
 
   const handleAddDictionaryEntry = (shortcut: string, expansion: string) => {
@@ -563,194 +1095,276 @@ export default function App() {
     setCustomDictionary(prev => prev.filter(entry => entry.id !== id));
   };
 
-  // Determine window max width according to flexibility selection
-  const workspaceMaxWidth = isMiniWidget ? '42rem' : windowWidth === 'compact' ? '56rem' : windowWidth === 'wide' ? '76rem' : windowWidth === 'full' ? '100%' : '86.25rem';
+  const handleImportDictionaryEntries = useCallback((imported: CustomDictionaryEntry[]) => {
+    setCustomDictionary(prev => {
+      const existingShortcuts = new Set(prev.map(i => i.shortcut.toLowerCase()));
+      const filteredNew = imported.filter(i => !existingShortcuts.has(i.shortcut.toLowerCase()));
+      const combined = [...filteredNew, ...prev];
+      localStorage.setItem('bangla_keyboard_dictionary', JSON.stringify(combined));
+      return combined;
+    });
+  }, []);
+
+  let widthClass = 'max-w-4xl';
+  if (windowWidth === 'compact') {
+    widthClass = 'max-w-2xl';
+  } else if (windowWidth === 'wide') {
+    widthClass = 'max-w-5xl';
+  } else if (windowWidth === 'full') {
+    widthClass = 'max-w-full';
+  }
 
   return (
     <div
       id="bangla-keyboard-app"
-      className="workspace-viewport transition-colors duration-200 relative font-sans"
+      className="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 md:p-6 transition-colors duration-200 relative font-sans overflow-x-hidden"
       style={{
         backgroundColor: activeTheme.bgColor,
         color: activeTheme.keyText,
         fontFamily: "'Plus Jakarta Sans', sans-serif",
-        backgroundImage: `radial-gradient(ellipse at 18% 0%, ${activeTheme.accentColor}13, transparent 38%), radial-gradient(ellipse at 88% 100%, ${activeTheme.accentColor}0c, transparent 36%)`,
       }}
     >
-      {/* Subtle modern neutral ambient vignette */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(255,255,255,0.03)_0%,_transparent_70%)] pointer-events-none" />
-
-      {/* Liquid Glass Ambient Lighting Orbs for authentic frosted optical refraction */}
+      {/* Subtle Ambient Glass Depth Layer */}
       {activeTheme.isGlass && (
-        <div className="absolute inset-0 overflow-hidden pointer-events-none transition-opacity duration-700">
-          <div className="absolute -top-28 -left-20 w-96 h-96 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
-          <div className="absolute top-1/4 -right-24 w-[480px] h-[480px] rounded-full bg-blue-600/10 blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-28 left-1/4 w-[520px] h-[360px] rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div
+            className="absolute -top-32 -left-24 w-96 h-96 rounded-full blur-3xl opacity-12"
+            style={{ backgroundColor: activeTheme.accentColor }}
+          />
+          <div
+            className="absolute -bottom-36 right-0 w-[440px] h-[340px] rounded-full blur-3xl opacity-10"
+            style={{ backgroundColor: activeTheme.accentColor }}
+          />
         </div>
       )}
 
-      {/* Main Keyboard Container */}
+      {/* Main BangKey Studio Container */}
       <main
         id="windows-main-window"
-        className="workspace-main z-10 transition-all duration-200"
-        data-docked={isDocked}
+        className={`w-full rounded-3xl overflow-hidden border flex flex-col z-10 transition-all duration-200 ${widthClass}`}
         style={{
-          maxWidth: workspaceMaxWidth,
           backgroundColor: activeTheme.windowBg,
           borderColor: activeTheme.keyBorder,
           backdropFilter: activeTheme.backdropBlur || 'none',
           WebkitBackdropFilter: activeTheme.backdropBlur || 'none',
           boxShadow: activeTheme.isGlass
-            ? '0 24px 70px -12px rgba(0, 0, 0, 0.55), inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.12)'
+            ? '0 24px 64px -16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14)'
             : activeTheme.hasShadow
-            ? '0 10px 30px rgba(0,0,0,0.1), 0 1px 2px rgba(0,0,0,0.06)'
+            ? '0 12px 32px rgba(0, 0, 0, 0.12)'
             : 'none',
         }}
       >
-        {/* 1. TitleBar (Header with PWA Install & Flexibility controls) */}
+        {/* 1. Calm 3-Zone Header */}
         <TitleBar
           theme={activeTheme}
           mode={mode}
-          onModeChange={setMode}
+          onModeChange={handleModeChange}
           isSoundEnabled={isSoundEnabled}
           onSoundToggle={() => setIsSoundEnabled(prev => !prev)}
           onOpenSettings={() => setIsSettingsOpen(true)}
-          onOpenJuktoborno={() => setIsJuktobornoOpen(true)}
-          isDocked={isDocked}
-          onDockToggle={() => setIsDocked(prev => !prev)}
-          isMinimized={isMinimized}
-          onMinimizeToggle={() => setIsMinimized(prev => !prev)}
-          isMiniWidget={isMiniWidget}
-          onToggleMiniWidget={() => setIsMiniWidget(prev => !prev)}
-          onOpenDictionary={() => setIsDictionaryOpen(true)}
           onOpenCardExport={() => setIsCardExportOpen(true)}
-          keyboardScale={keyboardScale}
-          onKeyboardScaleChange={setKeyboardScale}
-          windowWidth={windowWidth}
-          onWindowWidthChange={setWindowWidth}
-          isEditorCollapsed={isEditorCollapsed}
-          onToggleEditorCollapse={() => setIsEditorCollapsed(prev => !prev)}
+          onOpenChitiLikhun={() => setIsChitiLikhunOpen(true)}
+          onDownloadText={handleDownloadText}
+          onLaunchMiniBar={handleLaunchMiniBar}
+          onOpenDesktopAnywhere={() => setIsDesktopAnywhereOpen(true)}
+          isMiniBarActive={!!pipWindow || isInlineMiniBarOpen}
+          hasText={text.trim().length > 0}
         />
 
-        {/* 2. Phonetic Beginner Quick Guide Bar */}
-        {mode === 'phonetic' && !isMinimized && !isEditorCollapsed && (
-          <PhoneticQuickBar
-            theme={activeTheme}
-            onOpenJuktoborno={() => setIsJuktobornoOpen(true)}
-            onInsertSampleText={sample => {
-              triggerAudio(false);
-              setText(prev => prev + sample);
-              if (editorRef.current) editorRef.current.focus();
-            }}
-            onOpenEmojiPicker={() => setIsEmojiOpen(true)}
-            onOpenDictionary={() => setIsDictionaryOpen(true)}
-            onOpenCardExport={() => setIsCardExportOpen(true)}
-          />
-        )}
+        {/* 2. Caret-Spliced Writing Canvas */}
+        <EditorArea
+          theme={activeTheme}
+          text={text}
+          onTextChange={handleTextChange}
+          activeBuffer={activeBuffer}
+          composingBangla={composingBangla}
+          bufferInsertIndex={bufferInsertIndexRef.current}
+          onKeyDown={handleEditorKeyDown}
+          editorRef={editorRef}
+          onCopyNotification={handleAddClipboardItem}
+          isCollapsed={isEditorCollapsed}
+          onToggleCollapse={() => setIsEditorCollapsed(prev => !prev)}
+          onCursorChange={setCursorPos}
+          canUndo={undoStack.length > 0}
+          canRedo={redoStack.length > 0}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+        />
 
-        {/* 3. Text Editor / Writing Surface */}
-        {!isMinimized && (
-          <EditorArea
-            theme={activeTheme}
-            text={text}
-            onTextChange={handleTextChange}
-            activeBuffer={activeBuffer}
-            composingBangla={composingBangla}
-            onKeyDown={handleEditorKeyDown}
-            editorRef={editorRef}
-            onSelectWord={handleSelectWord}
-            onOpenCardExport={() => setIsCardExportOpen(true)}
-            onCopyNotification={copiedText => setRecentClipboard(copiedText)}
-            isCollapsed={isEditorCollapsed}
-            onToggleCollapse={() => setIsEditorCollapsed(prev => !prev)}
-            onClearRequest={() => setIsClearConfirmOpen(true)}
-          />
-        )}
+        {/* 3. Gboard Live Voice Dictation & Rumble Bar (Docked dynamically when active) */}
+        <VoiceDictationOverlay
+          theme={activeTheme}
+          isListening={voiceDictation.isListening}
+          isProcessing={voiceDictation.isProcessing}
+          isSpeaking={voiceDictation.isSpeaking}
+          energy={voiceDictation.energy}
+          bars={voiceDictation.bars}
+          rumblePulseTick={voiceDictation.rumblePulseTick}
+          livePreview={voiceDictation.livePreview}
+          durationSeconds={voiceDictation.durationSeconds}
+          error={voiceDictation.error}
+          rumbleSettings={voiceRumbleSettings}
+          onUpdateRumbleSettings={handleUpdateRumbleSettings}
+          onStopAndCommit={voiceDictation.stopListening}
+          onCancel={voiceDictation.cancelListening}
+          onClearError={voiceDictation.clearError}
+        />
 
-        {/* 4. Predictive Text Strip */}
+        {/* 4. Gboard Predictions & Thumb-Zone Utility Bar */}
         <PredictionBar
           theme={activeTheme}
+          mode={mode}
           candidates={wordCandidates}
           nextCharSuggestions={nextCharSuggestions}
           activeBuffer={activeBuffer}
-          clipboardText={recentClipboard || undefined}
+          highlightedIndex={highlightedCandidateIndex}
+          clipboardCount={clipboardHistory.length}
+          isVoiceListening={voiceDictation.isListening}
+          isVoiceProcessing={voiceDictation.isProcessing}
           onSelectWord={handleSelectWord}
           onSelectChar={handleSelectChar}
           onInsertPunctuation={handleInsertPunctuation}
-          onPasteClipboard={pasted => {
-            triggerAudio(false);
-            setText(prev => prev + pasted + ' ');
-            if (editorRef.current) editorRef.current.focus();
-          }}
+          onToggleVoice={handleToggleVoice}
+          onOpenClipboard={() => setIsClipboardOpen(true)}
           onOpenEmoji={() => setIsEmojiOpen(true)}
-          onVoiceInput={transcript => setText(prev => prev + transcript + ' ')}
+          onOpenJuktoborno={() => setIsJuktobornoOpen(true)}
+          onOpenDictionary={() => setIsDictionaryOpen(true)}
         />
 
-        {/* 5. Ultra-Simple Quick Punctuation Bar */}
-        {!isMinimized && (
-          <PunctuationBar
-            theme={activeTheme}
-            autoSpace={autoSpacePunctuation}
-            onToggleAutoSpace={() => setAutoSpacePunctuation(prev => !prev)}
-            onInsertPunctuation={handleInsertPunctuation}
-            onOpenPunctuationGuide={() => setIsPunctuationGuideOpen(true)}
-          />
-        )}
+        {/* 5. Upgraded Gboard Virtual Keyboard (Trackpad Spacebar + Swipe-Delete Backspace) */}
+        <VirtualKeyboard
+          theme={activeTheme}
+          mode={mode}
+          onModeToggle={() => handleModeChange(mode === 'phonetic' ? 'english' : 'phonetic')}
+          onKeyPress={handleVirtualKeyPress}
+          onMoveCursor={handleMoveCursor}
+          onDeleteWord={handleDeleteWord}
+          onOpenJuktoborno={() => setIsJuktobornoOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenEmoji={() => setIsEmojiOpen(true)}
+          showSubLabels={showSubLabels}
+          scale={keyboardScale}
+        />
 
-        {/* 6. Virtual Keyboard */}
-        {!isMinimized && (
-          <VirtualKeyboard
-            theme={activeTheme}
-            mode={mode}
-            onKeyPress={handleVirtualKeyPress}
-            onOpenJuktoborno={() => setIsJuktobornoOpen(true)}
-            showSubLabels={showSubLabels}
-            scale={keyboardScale}
-          />
-        )}
-
-        {/* Status / Instructions Footer */}
+        {/* Quiet Minimal Footer */}
         <footer
           id="keyboard-status-bar"
-          className="px-3.5 py-1.5 flex items-center justify-between text-[11px] border-t select-none"
+          className="px-4 py-1.5 flex items-center justify-between text-[11px] border-t select-none opacity-70"
           style={{
             backgroundColor: activeTheme.headerBg,
             borderColor: activeTheme.keyBorder,
             color: activeTheme.keySubText,
           }}
         >
-          <div className="flex items-center gap-2">
-            <span
-              className="w-1.5 h-1.5 rounded-full"
-              style={{ backgroundColor: activeTheme.accentColor }}
-            />
-            <span className="font-medium truncate max-w-[280px] sm:max-w-none">
-              {mode === 'phonetic'
-                ? 'স্মার্ট ফনেটিক সক্রিয়: ইংরেজিতে টাইপ করলেই বাংলায় রূপান্তর হবে (Space = নির্বাচন)'
-                : 'টাচ মোড: বাংলা বর্ণমালা স্পর্শ করে লিখুন'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="hidden sm:inline opacity-70">স্কেল: {keyboardScale === 'compact' ? 'ছোট' : keyboardScale === 'spacious' ? 'বড়' : 'সাধারণ'}</span>
-            <span className="opacity-80">{activeTheme.name}</span>
-          </div>
+          <span className="font-bangla">
+            {mode === 'phonetic'
+              ? 'F12 ভাষা পরিবর্তন • স্পেসবার স্লাইড: কার্সর • ব্যাকস্পেস বামে স্লাইড: শব্দ মুছুন'
+              : 'English Mode • Press F12 for বাংলা'}
+          </span>
+          <span className="hidden sm:inline">{activeTheme.name}</span>
         </footer>
       </main>
 
-      {/* Juktoborno Assistant Modal */}
+      {/* Instant F12 Language Switch Toast */}
+      {modeToast && (
+        <div
+          className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl text-xs font-bold font-bangla shadow-2xl border backdrop-blur-md pointer-events-none"
+          style={{
+            backgroundColor: activeTheme.accentColor,
+            color: activeTheme.accentText,
+            borderColor: 'rgba(255,255,255,0.22)',
+          }}
+        >
+          {modeToast}
+        </div>
+      )}
+
+      {/* Always-On-Top Document Picture-in-Picture Portal OR Inline Mini-Bar Fallback */}
+      {pipWindow &&
+        !pipWindow.closed &&
+        createPortal(
+          <FloatingMiniBar
+            theme={activeTheme}
+            mode={mode}
+            onModeToggle={() => handleModeChange(mode === 'phonetic' ? 'english' : 'phonetic')}
+            text={text}
+            onTextChange={handleTextChange}
+            activeBuffer={activeBuffer}
+            composingBangla={composingBangla}
+            bufferInsertIndex={bufferInsertIndexRef.current}
+            candidates={wordCandidates}
+            highlightedIndex={highlightedCandidateIndex}
+            onSelectWord={handleSelectWord}
+            onKeyDown={handleEditorKeyDown}
+            onCursorChange={setCursorPos}
+            onCopyNotification={handleAddClipboardItem}
+            isVoiceListening={voiceDictation.isListening}
+            onToggleVoice={handleToggleVoice}
+            onCloseMiniBar={handleCloseMiniBar}
+            isPipWindow={true}
+          />,
+          pipWindow.document.body
+        )}
+
+      {!pipWindow && isInlineMiniBarOpen && (
+        <FloatingMiniBar
+          theme={activeTheme}
+          mode={mode}
+          onModeToggle={() => handleModeChange(mode === 'phonetic' ? 'english' : 'phonetic')}
+          text={text}
+          onTextChange={handleTextChange}
+          activeBuffer={activeBuffer}
+          composingBangla={composingBangla}
+          bufferInsertIndex={bufferInsertIndexRef.current}
+          candidates={wordCandidates}
+          highlightedIndex={highlightedCandidateIndex}
+          onSelectWord={handleSelectWord}
+          onKeyDown={handleEditorKeyDown}
+          onCursorChange={setCursorPos}
+          onCopyNotification={handleAddClipboardItem}
+          isVoiceListening={voiceDictation.isListening}
+          onToggleVoice={handleToggleVoice}
+          onCloseMiniBar={handleCloseMiniBar}
+          isPipWindow={false}
+        />
+      )}
+
+      {/* Desktop Anywhere Hub Modal */}
+      <DesktopAnywhereModal
+        isOpen={isDesktopAnywhereOpen}
+        onClose={() => setIsDesktopAnywhereOpen(false)}
+        theme={activeTheme}
+        isPipSupported={isPipSupported}
+        isMiniBarActive={!!pipWindow || isInlineMiniBarOpen}
+        onLaunchMiniBar={handleLaunchMiniBar}
+      />
+
+      {/* Modals & Drawers */}
       <JuktobornoDrawer
         isOpen={isJuktobornoOpen}
         onClose={() => setIsJuktobornoOpen(false)}
         onInsertGlyph={glyph => {
           triggerAudio(false);
-          setText(prev => prev + glyph);
-          if (editorRef.current) editorRef.current.focus();
+          insertTextAtCaret(glyph, false);
         }}
         theme={activeTheme}
       />
 
-      {/* Theme & Customizer Modal */}
+      <ClipboardDrawer
+        isOpen={isClipboardOpen}
+        onClose={() => setIsClipboardOpen(false)}
+        items={clipboardHistory}
+        onInsertItem={clip => {
+          triggerAudio(false);
+          insertTextAtCaret(clip, true);
+        }}
+        onAddItem={handleAddClipboardItem}
+        onTogglePin={handleTogglePinClip}
+        onDeleteItem={handleDeleteClip}
+        onClearUnpinned={handleClearUnpinnedClips}
+        theme={activeTheme}
+      />
+
       <ThemeCustomizerModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
@@ -765,59 +1379,54 @@ export default function App() {
         onChangeKeyboardScale={setKeyboardScale}
         windowWidth={windowWidth}
         onChangeWindowWidth={setWindowWidth}
+        rumbleSettings={voiceRumbleSettings}
+        onUpdateRumbleSettings={handleUpdateRumbleSettings}
       />
 
-      {/* Emoji & Bengali Symbol Drawer */}
       <EmojiPickerDrawer
         isOpen={isEmojiOpen}
         onClose={() => setIsEmojiOpen(false)}
         onSelectEmoji={em => {
           triggerAudio(false);
-          setText(prev => prev + em);
-          if (editorRef.current) editorRef.current.focus();
+          insertTextAtCaret(em, false);
         }}
         theme={activeTheme}
       />
 
-      {/* Custom Personal Dictionary Modal */}
       <DictionaryModal
         isOpen={isDictionaryOpen}
         onClose={() => setIsDictionaryOpen(false)}
         entries={customDictionary}
         onAddEntry={handleAddDictionaryEntry}
         onDeleteEntry={handleDeleteDictionaryEntry}
+        onImportEntries={handleImportDictionaryEntries}
         theme={activeTheme}
       />
 
-      {/* Typography Card Export Modal */}
       <CardExportModal
         isOpen={isCardExportOpen}
         onClose={() => setIsCardExportOpen(false)}
         text={text}
         theme={activeTheme}
+        onOpenChitiLikhun={() => {
+          setIsChitiFromCard(true);
+          setIsCardExportOpen(false);
+          setIsChitiLikhunOpen(true);
+        }}
       />
 
-      {/* Ultra-Simple Punctuation Guide Modal */}
-      <PunctuationGuideModal
-        isOpen={isPunctuationGuideOpen}
-        onClose={() => setIsPunctuationGuideOpen(false)}
+      <ChitiLikhunModal
+        isOpen={isChitiLikhunOpen}
+        onClose={() => {
+          setIsChitiLikhunOpen(false);
+          setIsChitiFromCard(false);
+        }}
+        initialText={text}
         theme={activeTheme}
+        isMesmerizingEntrance={isChitiFromCard}
       />
 
-      {/* PWA Offline Notification Indicator */}
       <OfflineIndicator />
-      <GlassDialog alert open={isClearConfirmOpen} onOpenChange={open => { if (!open) setIsClearConfirmOpen(false); }}>
-        <GlassDialogContent aria-labelledby="clear-dialog-title" aria-describedby="clear-dialog-description" style={{ color: activeTheme.keyText }}>
-          <GlassDialogTitle id="clear-dialog-title">সব লেখা মুছে দেবেন?</GlassDialogTitle>
-          <GlassDialogDescription id="clear-dialog-description" style={{ color: activeTheme.keySubText }}>
-            এই ডকুমেন্টের লেখা মুছে যাবে। পরে ফিরিয়ে আনার ব্যবস্থা নেই।
-          </GlassDialogDescription>
-          <GlassDialogFooter>
-            <GlassDialogClose>বাতিল</GlassDialogClose>
-            <GlassDialogClose variant="solid" onClick={() => { setText(''); setActiveBuffer(''); requestAnimationFrame(() => editorRef.current?.focus()); }}>সব মুছুন</GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
     </div>
   );
 }

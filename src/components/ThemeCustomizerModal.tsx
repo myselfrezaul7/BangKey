@@ -1,11 +1,24 @@
-import React, { useState } from 'react';
-import { Check, Layout, Maximize, Palette, Sliders, Type, Volume2, X } from 'lucide-react';
-import { KeyboardScale, ThemeConfig, WindowWidth } from '../types';
+import React from 'react';
+import {
+  X,
+  Palette,
+  Sliders,
+  Volume2,
+  Maximize2,
+  Vibrate,
+  Sparkles,
+  Check,
+} from 'lucide-react';
+import {
+  KeyboardScale,
+  RumbleIntensity,
+  ThemeConfig,
+  VoiceRumbleSettings,
+  WindowWidth,
+} from '../types';
 import { THEME_PRESETS } from '../data/themes';
-import { Switch } from './liquid-glass/controls/Switch';
-import { GlassWorkspaceDialog } from './GlassWorkspaceDialog';
-import { GlassSelect } from './liquid-glass/glass-select';
-import { GlassTabs } from './liquid-glass/glass-tabs';
+import { PWAInstallButton } from './PWAInstallButton';
+import { triggerVoiceRumble, warmAudioContext } from '../utils/audio';
 
 interface ThemeCustomizerModalProps {
   isOpen: boolean;
@@ -17,38 +30,22 @@ interface ThemeCustomizerModalProps {
   onToggleSubLabels: () => void;
   soundStyle: 'mechanical' | 'soft' | 'bubble';
   onChangeSoundStyle: (style: 'mechanical' | 'soft' | 'bubble') => void;
-  keyboardScale?: KeyboardScale;
-  onChangeKeyboardScale?: (scale: KeyboardScale) => void;
-  windowWidth?: WindowWidth;
-  onChangeWindowWidth?: (width: WindowWidth) => void;
+  keyboardScale: KeyboardScale;
+  onChangeKeyboardScale: (scale: KeyboardScale) => void;
+  windowWidth: WindowWidth;
+  onChangeWindowWidth: (width: WindowWidth) => void;
+  rumbleSettings: VoiceRumbleSettings;
+  onUpdateRumbleSettings: (patch: Partial<VoiceRumbleSettings>) => void;
 }
 
-type SettingsSection = 'appearance' | 'workspace' | 'typing';
-
-const SETTINGS_SECTIONS = [
-  { value: 'appearance', label: 'চেহারা', 'aria-label': 'Appearance' },
-  { value: 'workspace', label: 'কীবোর্ড', 'aria-label': 'Workspace' },
-  { value: 'typing', label: 'টাইপিং ও শব্দ', 'aria-label': 'Typing & sound' },
-] as const;
-
-const ACCENT_COLORS = [
-  { name: 'Sky Blue', color: '#0284c7' },
-  { name: 'Electric Cyan', color: '#38bdf8' },
-  { name: 'Indigo Sleek', color: '#6366f1' },
-  { name: 'Emerald Soft', color: '#10b981' },
-  { name: 'Slate Graphite', color: '#64748b' },
-  { name: 'Crimson Rose', color: '#f43f5e' },
-  { name: 'Warm Amber', color: '#f59e0b' },
+const ACCENT_SWATCHES = [
+  '#38bdf8',
+  '#1a73e8',
+  '#10b981',
+  '#f59e0b',
+  '#ec4899',
+  '#a855f7',
 ];
-
-const KEYBOARD_SCALES: { id: KeyboardScale; label: string }[] = [
-  { id: 'compact', label: 'ছোট' },
-  { id: 'standard', label: 'সাধারণ' },
-  { id: 'spacious', label: 'বড়' },
-];
-
-const sectionTitle = 'mb-2 flex items-center gap-2 text-xs font-semibold';
-const sectionRule = 'border-b pb-4';
 
 export const ThemeCustomizerModal: React.FC<ThemeCustomizerModalProps> = ({
   isOpen,
@@ -60,273 +57,447 @@ export const ThemeCustomizerModal: React.FC<ThemeCustomizerModalProps> = ({
   onToggleSubLabels,
   soundStyle,
   onChangeSoundStyle,
-  keyboardScale = 'standard',
+  keyboardScale,
   onChangeKeyboardScale,
-  windowWidth = 'standard',
+  windowWidth,
   onChangeWindowWidth,
+  rumbleSettings,
+  onUpdateRumbleSettings,
 }) => {
-  const [section, setSection] = useState<SettingsSection>('appearance');
+  if (!isOpen) return null;
 
-  const headingStyle = { color: activeTheme.keySubText };
-  const dialogSurface = activeTheme.isGlass
-    ? `color-mix(in srgb, ${activeTheme.windowBg} 12%, ${activeTheme.bgColor})`
-    : activeTheme.windowBg;
-  const dialogBackdrop = activeTheme.isGlass ? activeTheme.backdropBlur || 'blur(18px) saturate(160%)' : 'none';
-  const controlStyle = {
-    backgroundColor: activeTheme.keyBg,
-    borderColor: activeTheme.keyBorder,
-    color: activeTheme.keyText,
+  const handleTestRumble = () => {
+    warmAudioContext();
+    triggerVoiceRumble('start', rumbleSettings, 0.85);
+    setTimeout(() => {
+      triggerVoiceRumble('peak', rumbleSettings, 0.9);
+    }, 180);
   };
 
   return (
-    <GlassWorkspaceDialog
-      open={isOpen}
-      onClose={onClose}
-      labelledBy="theme-dialog-title"
-      widthClass="!w-[min(42rem,calc(100vw-1rem))]"
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs"
+      onClick={onClose}
     >
       <div
-        id="theme-customizer-dialog"
-        tabIndex={-1}
-        className="workspace-dialog flex max-h-[min(44rem,calc(100dvh-1.5rem))] w-full flex-col overflow-hidden rounded-2xl border shadow-2xl"
+        id="theme-customizer-modal"
+        className="w-full max-w-2xl rounded-3xl border shadow-2xl overflow-hidden flex flex-col max-h-[86vh]"
         style={{
-          backgroundColor: dialogSurface,
+          backgroundColor: activeTheme.windowBg,
           borderColor: activeTheme.keyBorder,
           color: activeTheme.keyText,
-          backdropFilter: dialogBackdrop,
-          WebkitBackdropFilter: dialogBackdrop,
         }}
+        onClick={e => e.stopPropagation()}
       >
-        <header
-          className="flex shrink-0 items-center justify-between gap-4 border-b px-4 py-3 sm:px-5"
-          style={{ backgroundColor: dialogSurface, borderColor: activeTheme.keyBorder }}
+        {/* Header */}
+        <div
+          className="px-5 py-4 border-b flex items-center justify-between"
+          style={{ backgroundColor: activeTheme.headerBg, borderColor: activeTheme.keyBorder }}
         >
-          <div className="flex min-w-0 items-center gap-3">
-            <span
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl"
-              style={{ backgroundColor: activeTheme.accentColor, color: activeTheme.accentText }}
-              aria-hidden="true"
+          <div className="flex items-center gap-2.5">
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center"
+              style={{
+                backgroundColor: `${activeTheme.accentColor}20`,
+                color: activeTheme.accentColor,
+              }}
             >
-              <Sliders className="size-4" />
-            </span>
-            <div className="min-w-0">
-              <h2 id="theme-dialog-title" className="text-sm font-semibold">সেটিংস</h2>
-              <p className="truncate text-xs" style={{ color: activeTheme.keySubText }}>
-                থিম, কীবোর্ড ও টাইপিং পছন্দ
+              <Palette className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold font-bangla">সেটিংস ও কাস্টমাইজেশন</h2>
+              <p className="text-xs opacity-65 font-bangla">
+                থিম, কীবোর্ড লেআউট ও জি-বোর্ড ভয়েস রাম্বল নিয়ন্ত্রণ করুন
               </p>
             </div>
           </div>
+
           <button
             type="button"
-            data-dialog-autofocus
             onClick={onClose}
-            aria-label="সেটিংস বন্ধ করুন"
-            title="সেটিংস বন্ধ করুন"
-            className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-white/10 transition-colors cursor-pointer"
+            style={{ color: activeTheme.keySubText }}
+            aria-label="বন্ধ করুন"
           >
-            <X className="size-4" />
+            <X className="w-5 h-5" />
           </button>
-        </header>
-
-        <div className="shrink-0 border-b px-3 py-2 sm:px-4" style={{ borderColor: activeTheme.keyBorder }}>
-          <GlassTabs<SettingsSection>
-            aria-label="Settings sections"
-            value={section}
-            onValueChange={setSection}
-            size="sm"
-            className="w-full justify-between"
-            options={SETTINGS_SECTIONS}
-          />
         </div>
 
-        <div
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5"
-          role="tabpanel"
-          aria-label={SETTINGS_SECTIONS.find(item => item.value === section)?.['aria-label']}
-        >
-          {section === 'appearance' && (
-            <div className="space-y-4">
-              <section className={sectionRule} style={{ borderColor: activeTheme.keyBorder }}>
-                <h3 className={sectionTitle} style={headingStyle}>
-                  <Palette className="size-4" aria-hidden="true" />
-                  থিম
+        {/* Body */}
+        <div className="p-5 overflow-y-auto flex-1 flex flex-col gap-6">
+          {/* 1. Gboard Voice Rumble Settings */}
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Vibrate className="w-4 h-4" style={{ color: activeTheme.accentColor }} />
+                <h3 className="text-sm font-bold font-bangla">
+                  জি-বোর্ড ভয়েস রাম্বল (কথা বলার সময় ফিডব্যাক)
                 </h3>
-                <GlassSelect
-                  label="Theme preset"
-                  value={activeTheme.id}
-                  onValueChange={value => {
-                    const preset = THEME_PRESETS.find(item => item.id === value);
-                    if (preset) onSelectTheme(preset);
+              </div>
+
+              <button
+                type="button"
+                onClick={handleTestRumble}
+                className="px-3 h-8 rounded-xl text-xs font-semibold font-bangla flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95"
+                style={{
+                  backgroundColor: activeTheme.accentColor,
+                  color: activeTheme.accentText,
+                }}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>রাম্বল টেস্ট করুন</span>
+              </button>
+            </div>
+
+            <div
+              className="rounded-2xl border p-4 flex flex-col gap-3.5"
+              style={{ backgroundColor: activeTheme.cardBg, borderColor: activeTheme.keyBorder }}
+            >
+              {/* Toggle: Mobile Haptic Rumble */}
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs sm:text-sm font-semibold font-bangla">
+                    হ্যাপটিক ভাইব্রেশন রাম্বল
+                  </div>
+                  <div className="text-[11px] opacity-65 font-bangla">
+                    কথা শুরু, কণ্ঠের ছন্দ ও বাক্য বসানোর সময় সূক্ষ্ম ভাইব্রেশন (মোবাইলে)
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateRumbleSettings({ hapticRumble: !rumbleSettings.hapticRumble })
+                  }
+                  className="w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 flex items-center"
+                  style={{
+                    backgroundColor: rumbleSettings.hapticRumble
+                      ? activeTheme.accentColor
+                      : activeTheme.actionKeyBg,
                   }}
-                  options={THEME_PRESETS.map(preset => ({
-                    value: preset.id,
-                    label: (
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <span className="size-3.5 shrink-0 rounded-full" style={{ backgroundColor: preset.accentColor }} />
-                        <span className="truncate">{preset.name}</span>
-                        <span className="ml-auto text-[11px] opacity-55">{preset.isGlass ? 'গ্লাস' : 'সলিড'}</span>
-                      </span>
-                    ),
-                  }))}
-                  className="w-full"
+                >
+                  <span
+                    className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      rumbleSettings.hapticRumble ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Toggle: Visual Reactive Rumble */}
+              <div
+                className="flex items-center justify-between gap-3 pt-3 border-t"
+                style={{ borderColor: activeTheme.keyBorder }}
+              >
+                <div>
+                  <div className="text-xs sm:text-sm font-semibold font-bangla">
+                    ভিজ্যুয়াল রাম্বল ও লাইভ ওয়েভফর্ম
+                  </div>
+                  <div className="text-[11px] opacity-65 font-bangla">
+                    কণ্ঠের তীব্রতা অনুযায়ী মাইক অরব ও ওয়েভফর্মের প্রাণবন্ত কম্পন
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateRumbleSettings({ visualRumble: !rumbleSettings.visualRumble })
+                  }
+                  className="w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 flex items-center"
+                  style={{
+                    backgroundColor: rumbleSettings.visualRumble
+                      ? activeTheme.accentColor
+                      : activeTheme.actionKeyBg,
+                  }}
+                >
+                  <span
+                    className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      rumbleSettings.visualRumble ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Toggle: Desktop Sub-Bass Cue */}
+              <div
+                className="flex items-center justify-between gap-3 pt-3 border-t"
+                style={{ borderColor: activeTheme.keyBorder }}
+              >
+                <div>
+                  <div className="text-xs sm:text-sm font-semibold font-bangla">
+                    ডেস্কটপ বেস রাম্বল কিউ (অপশনাল)
+                  </div>
+                  <div className="text-[11px] opacity-65 font-bangla">
+                    কম্পিউটারে ভাইব্রেশন না থাকায় মৃদু লো-ফ্রিকোয়েন্সি ট্যাকটাইল সাউন্ড
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onUpdateRumbleSettings({ bassCue: !rumbleSettings.bassCue })}
+                  className="w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 flex items-center"
+                  style={{
+                    backgroundColor: rumbleSettings.bassCue
+                      ? activeTheme.accentColor
+                      : activeTheme.actionKeyBg,
+                  }}
+                >
+                  <span
+                    className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      rumbleSettings.bassCue ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Rumble Intensity */}
+              <div
+                className="flex items-center justify-between gap-3 pt-3 border-t"
+                style={{ borderColor: activeTheme.keyBorder }}
+              >
+                <span className="text-xs sm:text-sm font-semibold font-bangla">রাম্বলের মাত্রা</span>
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'gentle', label: 'মৃদু' },
+                      { id: 'medium', label: 'মাঝারি' },
+                      { id: 'strong', label: 'তীব্র' },
+                    ] as { id: RumbleIntensity; label: string }[]
+                  ).map(lvl => (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      onClick={() => onUpdateRumbleSettings({ intensity: lvl.id })}
+                      className="px-3 h-8 rounded-xl text-xs font-bangla font-medium cursor-pointer transition-colors"
+                      style={{
+                        backgroundColor:
+                          rumbleSettings.intensity === lvl.id
+                            ? activeTheme.accentColor
+                            : activeTheme.windowBg,
+                        color:
+                          rumbleSettings.intensity === lvl.id
+                            ? activeTheme.accentText
+                            : activeTheme.keyText,
+                        border: `1px solid ${
+                          rumbleSettings.intensity === lvl.id
+                            ? activeTheme.accentColor
+                            : activeTheme.keyBorder
+                        }`,
+                      }}
+                    >
+                      {lvl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 2. Theme Presets */}
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <Palette className="w-4 h-4" style={{ color: activeTheme.accentColor }} />
+              <h3 className="text-sm font-bold font-bangla">থিম প্রিসেট</h3>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {THEME_PRESETS.map(preset => {
+                const isSelected = activeTheme.id === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => onSelectTheme(preset)}
+                    className="p-3 rounded-2xl border text-left flex items-center justify-between gap-3 cursor-pointer transition-transform active:scale-[0.98]"
+                    style={{
+                      backgroundColor: preset.cardBg,
+                      borderColor: isSelected ? activeTheme.accentColor : activeTheme.keyBorder,
+                      color: preset.keyText,
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-7 h-7 rounded-lg shrink-0 border border-white/15"
+                        style={{ backgroundColor: preset.accentColor }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold truncate">{preset.name}</div>
+                        <div className="text-[10.5px] opacity-70">
+                          {preset.isGlass ? 'Material Glass' : 'Clean Matte'}
+                        </div>
+                      </div>
+                    </div>
+                    {isSelected && (
+                      <Check className="w-4 h-4 shrink-0" style={{ color: preset.accentColor }} />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Accent Color Swatches */}
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-xs font-bangla opacity-75">অ্যাকসেন্ট রঙ</span>
+              <div className="flex items-center gap-2">
+                {ACCENT_SWATCHES.map(swatch => (
+                  <button
+                    key={swatch}
+                    type="button"
+                    onClick={() => onUpdateThemeProperty('accentColor', swatch)}
+                    className="w-7 h-7 rounded-full cursor-pointer transition-transform hover:scale-110 flex items-center justify-center border-2"
+                    style={{
+                      backgroundColor: swatch,
+                      borderColor:
+                        activeTheme.accentColor === swatch ? '#ffffff' : 'transparent',
+                    }}
+                    aria-label={`Accent ${swatch}`}
+                  />
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* 3. Keyboard Ergonomics & Layout */}
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <Maximize2 className="w-4 h-4" style={{ color: activeTheme.accentColor }} />
+              <h3 className="text-sm font-bold font-bangla">কীবোর্ডের আকার ও প্রস্থ</h3>
+            </div>
+
+            <div
+              className="rounded-2xl border p-4 flex flex-col gap-4"
+              style={{ backgroundColor: activeTheme.cardBg, borderColor: activeTheme.keyBorder }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs sm:text-sm font-bangla">কী-ক্যাপের উচ্চতা</span>
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'compact', label: 'ছোট' },
+                      { id: 'standard', label: 'স্বাভাবিক' },
+                      { id: 'spacious', label: 'বড়' },
+                    ] as { id: KeyboardScale; label: string }[]
+                  ).map(s => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => onChangeKeyboardScale(s.id)}
+                      className="px-3 h-8 rounded-xl text-xs font-bangla cursor-pointer"
+                      style={{
+                        backgroundColor:
+                          keyboardScale === s.id ? activeTheme.accentColor : activeTheme.windowBg,
+                        color:
+                          keyboardScale === s.id ? activeTheme.accentText : activeTheme.keyText,
+                        border: `1px solid ${activeTheme.keyBorder}`,
+                      }}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs sm:text-sm font-bangla">উইন্ডোর প্রস্থ</span>
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'compact', label: 'কমপ্যাক্ট' },
+                      { id: 'standard', label: 'মাঝারি' },
+                      { id: 'wide', label: 'প্রশস্ত' },
+                    ] as { id: WindowWidth; label: string }[]
+                  ).map(w => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => onChangeWindowWidth(w.id)}
+                      className="px-3 h-8 rounded-xl text-xs font-bangla cursor-pointer"
+                      style={{
+                        backgroundColor:
+                          windowWidth === w.id ? activeTheme.accentColor : activeTheme.windowBg,
+                        color: windowWidth === w.id ? activeTheme.accentText : activeTheme.keyText,
+                        border: `1px solid ${activeTheme.keyBorder}`,
+                      }}
+                    >
+                      {w.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs sm:text-sm font-bangla">ফনেটিক সাব-লেবেল (ক, খ, া)</span>
+                <button
+                  type="button"
+                  onClick={onToggleSubLabels}
+                  className="w-12 h-7 rounded-full p-1 transition-colors cursor-pointer flex items-center"
+                  style={{
+                    backgroundColor: showSubLabels
+                      ? activeTheme.accentColor
+                      : activeTheme.actionKeyBg,
+                  }}
+                >
+                  <span
+                    className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      showSubLabels ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5">
+                  <Sliders className="w-3.5 h-3.5 opacity-65" />
+                  <span className="text-xs sm:text-sm font-bangla">
+                    কী-ক্যাপের গোলাকার কোণা ({activeTheme.borderRadius}px)
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={6}
+                  max={16}
+                  value={activeTheme.borderRadius}
+                  onChange={e => onUpdateThemeProperty('borderRadius', Number(e.target.value))}
+                  className="w-32 accent-sky-400 cursor-pointer"
                 />
-              </section>
-
-              <section className={sectionRule} style={{ borderColor: activeTheme.keyBorder }}>
-                <h3 className={sectionTitle} style={headingStyle}>অ্যাকসেন্ট রং</h3>
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Accent color">
-                  {ACCENT_COLORS.map(color => {
-                    const selected = activeTheme.accentColor.toLowerCase() === color.color.toLowerCase();
-                    return (
-                      <button
-                        key={color.color}
-                        type="button"
-                        onClick={() => onUpdateThemeProperty('accentColor', color.color)}
-                        aria-label={`${color.name} accent`}
-                        aria-pressed={selected}
-                        title={`${color.name} accent`}
-                        className="flex size-8 cursor-pointer items-center justify-center rounded-full outline-none ring-offset-2 transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-sky-500"
-                        style={{ backgroundColor: color.color, boxShadow: selected ? `0 0 0 2px ${activeTheme.windowBg}, 0 0 0 4px ${color.color}` : undefined }}
-                      >
-                        {selected && <Check className="size-4 text-white" aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              <section>
-                <h3 className={sectionTitle} style={headingStyle}>
-                  <Type className="size-4" aria-hidden="true" />
-                  বাংলা ফন্ট
-                </h3>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="group" aria-label="Bengali font">
-                  {[
-                    { value: 'Hind Siliguri', label: 'হিন্দ শিলিগুড়ি' },
-                    { value: 'Noto Sans Bengali', label: 'নোটো সান্স' },
-                  ].map(font => {
-                    const selected = activeTheme.fontFamily === font.value;
-                    return (
-                      <button
-                        key={font.value}
-                        type="button"
-                        onClick={() => onUpdateThemeProperty('fontFamily', font.value as ThemeConfig['fontFamily'])}
-                        aria-pressed={selected}
-                        className="min-h-10 cursor-pointer rounded-xl border px-3 py-2 text-left text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-sky-500"
-                        style={{
-                          ...controlStyle,
-                          backgroundColor: selected ? activeTheme.accentColor : activeTheme.keyBg,
-                          color: selected ? activeTheme.accentText : activeTheme.keyText,
-                        }}
-                      >
-                        <span className="font-bangla">{font.label}</span>
-                        <span className="ml-1.5 text-xs opacity-70">({font.value})</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
+              </div>
             </div>
-          )}
+          </section>
 
-          {section === 'workspace' && (
-            <div className="space-y-4">
-              {onChangeKeyboardScale && (
-                <section className={sectionRule} style={{ borderColor: activeTheme.keyBorder }}>
-                  <h3 className={sectionTitle} style={headingStyle}>
-                    <Layout className="size-4" aria-hidden="true" />
-                    কীবোর্ডের আকার
-                  </h3>
-                  <GlassTabs
-                    aria-label="Keyboard size"
-                    value={keyboardScale}
-                    onValueChange={value => onChangeKeyboardScale(value as KeyboardScale)}
-                    size="md"
-                    className="w-full justify-between"
-                    options={KEYBOARD_SCALES.map(scale => ({ value: scale.id, label: scale.label }))}
-                  />
-                  <p className="mt-2 text-xs" style={{ color: activeTheme.keySubText }}>
-                    {keyboardScale === 'compact' && 'ছোট পর্দা বা ভাসমান ব্যবহারের জন্য'}
-                    {keyboardScale === 'standard' && 'প্রতিদিনের ব্যবহারের ভারসাম্যপূর্ণ মাপ'}
-                    {keyboardScale === 'spacious' && 'আরামদায়ক, বড় কীগুলোর জন্য'}
-                  </p>
-                </section>
-              )}
-
-              {onChangeWindowWidth && (
-                <section>
-                  <h3 className={sectionTitle} style={headingStyle}>
-                    <Maximize className="size-4" aria-hidden="true" />
-                    উইন্ডোর প্রস্থ
-                  </h3>
-                  <GlassSelect
-                    label="Window width"
-                    value={windowWidth}
-                    onValueChange={value => { if (value) onChangeWindowWidth(value as WindowWidth); }}
-                    options={[
-                      { value: 'compact', label: 'কমপ্যাক্ট' },
-                      { value: 'standard', label: 'স্ট্যান্ডার্ড' },
-                      { value: 'wide', label: 'প্রশস্ত' },
-                      { value: 'full', label: 'পূর্ণ প্রস্থ' },
-                    ]}
-                    className="w-full"
-                    tempo="quick"
-                  />
-                </section>
-              )}
+          {/* 4. Typing Sound Style */}
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <Volume2 className="w-4 h-4" style={{ color: activeTheme.accentColor }} />
+              <h3 className="text-sm font-bold font-bangla">টাইপিং সাউন্ড স্টাইল</h3>
             </div>
-          )}
-
-          {section === 'typing' && (
-            <div className="space-y-4">
-              <section className={sectionRule} style={{ borderColor: activeTheme.keyBorder }}>
-                <h3 className={sectionTitle} style={headingStyle}>কী লেবেল</h3>
-                <div className="flex min-h-14 items-center justify-between gap-4 rounded-xl border px-3 py-2.5" style={{ borderColor: activeTheme.keyBorder }}>
-                  <Switch
-                    checked={showSubLabels}
-                    onChange={onToggleSubLabels}
-                    label="ফনেটিক ইঙ্গিত"
-                    description="কীগুলোর নিচে ইংরেজি উচ্চারণ দেখান"
-                    color={activeTheme.accentColor}
-                    theme={activeTheme.category === 'windows' ? 'light' : 'dark'}
-                    size="sm"
-                  />
-                </div>
-              </section>
-
-              <section>
-                <h3 className={sectionTitle} style={headingStyle}>
-                  <Volume2 className="size-4" aria-hidden="true" />
-                  কীপ্রেস অডিও
-                </h3>
-                <GlassTabs
-                  aria-label="Keypress sound style"
-                  value={soundStyle}
-                  onValueChange={onChangeSoundStyle}
-                  size="md"
-                  className="w-full justify-between"
-                  options={[
-                    { value: 'mechanical', label: 'মেকানিক্যাল' },
-                    { value: 'soft', label: 'সফট' },
-                    { value: 'bubble', label: 'বাবল' },
-                  ]}
-                />
-              </section>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'soft', label: 'সফট ট্যাপ' },
+                  { id: 'mechanical', label: 'মেকানিক্যাল' },
+                  { id: 'bubble', label: 'বাবল পপ' },
+                ] as const
+              ).map(s => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => onChangeSoundStyle(s.id)}
+                  className="h-10 rounded-xl text-xs font-bangla font-medium cursor-pointer border transition-colors"
+                  style={{
+                    backgroundColor:
+                      soundStyle === s.id ? activeTheme.accentColor : activeTheme.cardBg,
+                    color: soundStyle === s.id ? activeTheme.accentText : activeTheme.keyText,
+                    borderColor:
+                      soundStyle === s.id ? activeTheme.accentColor : activeTheme.keyBorder,
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
             </div>
-          )}
+          </section>
+
+          {/* 5. Single Clean Native PWA Install Card */}
+          <PWAInstallButton theme={activeTheme} variant="full" />
         </div>
-
-        <footer className="flex shrink-0 justify-end border-t px-4 py-3 sm:px-5" style={{ backgroundColor: dialogSurface, borderColor: activeTheme.keyBorder }}>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-9 cursor-pointer rounded-full px-4 text-sm font-semibold outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
-            style={{ backgroundColor: activeTheme.accentColor, color: activeTheme.accentText }}
-          >
-            সম্পন্ন
-          </button>
-        </footer>
       </div>
-    </GlassWorkspaceDialog>
+    </div>
   );
 };

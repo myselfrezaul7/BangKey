@@ -1,6 +1,15 @@
-export type KeyboardMode = 'phonetic' | 'touch' | 'national';
+export type KeyboardMode = 'phonetic' | 'english';
 export type KeyboardScale = 'compact' | 'standard' | 'spacious';
 export type WindowWidth = 'compact' | 'standard' | 'wide' | 'full';
+export type AiPolishMode = 'polish' | 'formal' | 'casual';
+export type RumbleIntensity = 'gentle' | 'medium' | 'strong';
+
+export interface VoiceRumbleSettings {
+  hapticRumble: boolean;
+  visualRumble: boolean;
+  bassCue: boolean;
+  intensity: RumbleIntensity;
+}
 
 export interface ThemeConfig {
   id: string;
@@ -21,7 +30,7 @@ export interface ThemeConfig {
   accentText: string;
   suggestionBg: string;
   suggestionActiveBg: string;
-  borderRadius: number; // in px: 4 (Windows) to 16 (Gboard)
+  borderRadius: number; // in px: 6 to 16
   hasBorders: boolean;
   hasShadow: boolean;
   fontFamily: 'Hind Siliguri' | 'Noto Sans Bengali' | 'system';
@@ -72,23 +81,18 @@ export interface CustomDictionaryEntry {
   createdAt?: number;
 }
 
-export interface QuickSnippet {
-  id: string;
-  title: string;
-  text: string;
-  category: 'formal' | 'daily' | 'wishes' | 'signs';
-}
-
 export interface EmojiItem {
   emoji: string;
   name: string;
   bnName: string;
-  category: 'smileys' | 'gestures' | 'hearts' | 'symbols' | 'bangla';
+  category: 'smileys' | 'gestures' | 'hearts' | 'nature' | 'food' | 'objects' | 'symbols' | 'flags' | 'bangla';
   keywords: string[];
+  isLatestGoogleEmoji?: boolean;
 }
 
 export interface ClipboardHistoryItem {
   id: string;
   text: string;
   timestamp: number;
+  pinned?: boolean;
 }

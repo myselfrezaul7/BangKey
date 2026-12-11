@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { Download, Copy, Check, Printer, X, Sparkles, Image as ImageIcon } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Download, Copy, Check, Printer, X, Sparkles, Image as ImageIcon, Mail, Stamp, Send } from 'lucide-react';
 import { ThemeConfig } from '../types';
 import { GlassWorkspaceDialog } from './GlassWorkspaceDialog';
 
@@ -8,6 +9,7 @@ interface CardExportModalProps {
   onClose: () => void;
   text: string;
   theme: ThemeConfig;
+  onOpenChitiLikhun?: () => void;
 }
 
 const CARD_STYLES = [
@@ -22,28 +24,42 @@ export const CardExportModal: React.FC<CardExportModalProps> = ({
   onClose,
   text,
   theme,
+  onOpenChitiLikhun,
 }) => {
   const [authorName, setAuthorName] = useState('বাঙালী লেখক');
   const [activeCardStyle, setActiveCardStyle] = useState(CARD_STYLES[0]);
   const [copied, setCopied] = useState(false);
+  const [isMorphingToChiti, setIsMorphingToChiti] = useState(false);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   const handlePrint = () => {
-    window.print();
+    if (onOpenChitiLikhun) {
+      setIsMorphingToChiti(true);
+      setTimeout(() => {
+        setIsMorphingToChiti(false);
+        onOpenChitiLikhun();
+      }, 380);
+    } else {
+      window.print();
+    }
   };
 
   const handleDownloadImage = () => {
-    // Render card to canvas
+    // Render card to high-DPI Retina canvas (2x / 3x pixel ratio)
+    const pixelRatio = typeof window !== 'undefined' ? Math.max(2, window.devicePixelRatio || 2) : 2;
+    const baseWidth = 1080;
+    const baseHeight = 1080;
+
     const canvas = document.createElement('canvas');
-    const width = 1080;
-    const height = 1080;
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = baseWidth * pixelRatio;
+    canvas.height = baseHeight * pixelRatio;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    ctx.scale(pixelRatio, pixelRatio);
+
     // Draw background gradient
-    const grad = ctx.createLinearGradient(0, 0, width, height);
+    const grad = ctx.createLinearGradient(0, 0, baseWidth, baseHeight);
     if (activeCardStyle.id === 'glass-cyan') {
       grad.addColorStop(0, '#0a101d');
       grad.addColorStop(0.5, '#075985');
@@ -62,7 +78,7 @@ export const CardExportModal: React.FC<CardExportModalProps> = ({
       grad.addColorStop(1, '#27272a');
     }
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, 0, baseWidth, baseHeight);
 
     // Draw inner frosted glass card
     const margin = 80;
@@ -70,47 +86,59 @@ export const CardExportModal: React.FC<CardExportModalProps> = ({
     ctx.strokeStyle = activeCardStyle.border;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(margin, margin, width - margin * 2, height - margin * 2, 40);
+    ctx.roundRect(margin, margin, baseWidth - margin * 2, baseHeight - margin * 2, 40);
     ctx.fill();
     ctx.stroke();
 
     // Top watermark / app badge
-    ctx.font = 'bold 30px "Plus Jakarta Sans", sans-serif';
+    ctx.font = 'bold 28px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#38bdf8';
-    ctx.fillText('অ বাংলা কীবোর্ড • Bangla Keyboard Pro', margin + 60, margin + 80);
+    ctx.fillText('BangKey • বাংলা ফনেটিক কীবোর্ড', margin + 60, margin + 80);
 
-    // Text content
-    ctx.font = '500 44px "Hind Siliguri", "Noto Sans Bengali", sans-serif';
+    // Text content with multi-paragraph support
+    ctx.font = '500 42px "Hind Siliguri", "Noto Sans Bengali", sans-serif';
     ctx.fillStyle = '#ffffff';
-    
-    // Simple multi-line text wrapping
-    const maxWidth = width - margin * 2 - 120;
-    const words = (text || 'আমার সোনার বাংলা, আমি তোমায় ভালোবাসি।').split(' ');
-    let line = '';
-    let y = margin + 200;
-    const lineHeight = 65;
 
-    for (let n = 0; n < words.length; n++) {
-      const testLine = line + words[n] + ' ';
-      const metrics = ctx.measureText(testLine);
-      if (metrics.width > maxWidth && n > 0) {
-        ctx.fillText(line, margin + 60, y);
-        line = words[n] + ' ';
-        y += lineHeight;
-        if (y > height - margin - 150) break; // Limit height
-      } else {
-        line = testLine;
+    const maxWidth = baseWidth - margin * 2 - 120;
+    const rawText = (text || 'আমার সোনার বাংলা, আমি তোমায় ভালোবাসি।').trim();
+    const paragraphs = rawText.split('\n');
+    let y = margin + 180;
+    const lineHeight = 64;
+    const paragraphGap = 20;
+
+    for (const para of paragraphs) {
+      if (!para.trim()) {
+        y += paragraphGap;
+        continue;
       }
+      const words = para.split(' ');
+      let line = '';
+      for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + ' ';
+        const metrics = ctx.measureText(testLine);
+        if (metrics.width > maxWidth && n > 0) {
+          ctx.fillText(line.trim(), margin + 60, y);
+          line = words[n] + ' ';
+          y += lineHeight;
+          if (y > baseHeight - margin - 140) break;
+        } else {
+          line = testLine;
+        }
+      }
+      if (line.trim() && y <= baseHeight - margin - 140) {
+        ctx.fillText(line.trim(), margin + 60, y);
+        y += lineHeight + paragraphGap;
+      }
+      if (y > baseHeight - margin - 140) break;
     }
-    ctx.fillText(line, margin + 60, y);
 
     // Author footer
     ctx.font = 'italic 32px "Hind Siliguri", sans-serif';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-    ctx.fillText(`— ${authorName}`, margin + 60, height - margin - 60);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.fillText(`— ${authorName}`, margin + 60, baseHeight - margin - 60);
 
-    // Trigger download
-    const dataUrl = canvas.toDataURL('image/png');
+    // Trigger high-res download
+    const dataUrl = canvas.toDataURL('image/png', 1.0);
     const a = document.createElement('a');
     a.href = dataUrl;
     a.download = `Bangla_Card_${Date.now()}.png`;
@@ -196,10 +224,51 @@ export const CardExportModal: React.FC<CardExportModalProps> = ({
         </div>
 
         {/* Live Card Preview Surface */}
-        <div className="flex-1 p-5 overflow-y-auto flex items-center justify-center bg-black/40">
+        <div className="flex-1 p-5 overflow-y-auto flex items-center justify-center bg-black/40 relative">
+          {/* Mesmerizing Morphing Transition Overlay */}
+          <AnimatePresence>
+            {isMorphingToChiti && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0 }}
+                className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/70 backdrop-blur-sm pointer-events-none"
+              >
+                <motion.div
+                  initial={{ rotate: -20, scale: 0.5, y: 30 }}
+                  animate={{ rotate: [0, -10, 5, 0], scale: [0.8, 1.25, 1.1], y: [20, -10, 0] }}
+                  transition={{ duration: 0.38, ease: 'easeOut' }}
+                  className="w-24 h-20 rounded-xl bg-gradient-to-br from-amber-100 via-amber-200 to-amber-300 shadow-2xl border-2 border-amber-400 flex flex-col items-center justify-center relative overflow-hidden"
+                >
+                  <div className="absolute top-0 inset-x-0 h-8 bg-amber-300/80 border-b border-amber-400 flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-red-600 border-2 border-white/60 shadow-md flex items-center justify-center text-[10px] text-white font-bold">
+                      ✉️
+                    </span>
+                  </div>
+                  <Mail className="w-8 h-8 text-amber-800 mt-5 drop-shadow-sm" />
+                  <motion.div
+                    animate={{ opacity: [0, 1, 0], scale: [0.6, 1.4, 1.8] }}
+                    transition={{ repeat: Infinity, duration: 0.3 }}
+                    className="absolute inset-0 bg-radial from-amber-400/50 to-transparent pointer-events-none"
+                  />
+                </motion.div>
+                <motion.p
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="mt-3 font-bangla text-amber-300 font-semibold text-sm tracking-wide flex items-center gap-1.5 drop-shadow-md"
+                >
+                  <Sparkles className="w-4 h-4 animate-spin text-amber-400" />
+                  চিঠির পাতায় উন্মোচিত হচ্ছে...
+                </motion.p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           <div
             ref={cardRef}
-            className="w-full max-w-md aspect-square rounded-2xl p-6 flex flex-col justify-between shadow-2xl relative border overflow-hidden transition-all duration-300"
+            className={`w-full max-w-md aspect-square rounded-2xl p-6 flex flex-col justify-between shadow-2xl relative border overflow-hidden transition-all duration-300 ${
+              isMorphingToChiti ? 'scale-90 rotate-x-12 opacity-40 blur-xs' : ''
+            }`}
             style={{
               background: activeCardStyle.bg,
               borderColor: activeCardStyle.border,
@@ -248,19 +317,22 @@ export const CardExportModal: React.FC<CardExportModalProps> = ({
         >
           <button
             onClick={handlePrint}
-            className="px-3 py-1.5 rounded-xl border text-xs flex items-center gap-1.5 transition-colors hover:opacity-80 cursor-pointer"
+            disabled={isMorphingToChiti}
+            className="px-3.5 py-1.5 rounded-xl border text-xs flex items-center gap-2 transition-all hover:scale-105 active:scale-95 cursor-pointer font-bangla font-semibold shadow-xs"
             style={{
               backgroundColor: theme.cardBg,
-              borderColor: theme.keyBorder,
-              color: theme.keyText,
+              borderColor: '#f59e0b',
+              color: '#fef3c7',
             }}
           >
-            <Printer className="w-3.5 h-3.5" />
-            <span>প্রিন্ট / PDF</span>
+            <Mail className="w-4 h-4 text-amber-400 animate-pulse" />
+            <span>চিঠি লিখুন PDF</span>
+            <span className="text-[10px] px-1.5 py-0.2 bg-amber-500/20 text-amber-300 rounded font-normal">৮০-র দশক</span>
           </button>
 
           <button
             onClick={handleDownloadImage}
+            disabled={isMorphingToChiti}
             className="px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all hover:scale-105 cursor-pointer shadow-md"
             style={{
               backgroundColor: theme.accentColor,

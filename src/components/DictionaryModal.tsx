@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
-import { BookMarked, Plus, Trash2, X, Sparkles } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { BookMarked, Plus, Trash2, X, Sparkles, Download, Upload, Check } from 'lucide-react';
 import { CustomDictionaryEntry, ThemeConfig } from '../types';
-import { GlassWorkspaceDialog } from './GlassWorkspaceDialog';
 
 interface DictionaryModalProps {
   isOpen: boolean;
@@ -9,6 +8,7 @@ interface DictionaryModalProps {
   entries: CustomDictionaryEntry[];
   onAddEntry: (shortcut: string, expansion: string) => void;
   onDeleteEntry: (id: string) => void;
+  onImportEntries?: (imported: CustomDictionaryEntry[]) => void;
   theme: ThemeConfig;
 }
 
@@ -18,17 +18,16 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
   entries,
   onAddEntry,
   onDeleteEntry,
+  onImportEntries,
   theme,
 }) => {
   const [shortcut, setShortcut] = useState('');
   const [expansion, setExpansion] = useState('');
-  const [filter, setFilter] = useState('');
-
-  const filteredEntries = entries.filter(entry => {
-    const query = filter.trim().toLocaleLowerCase();
-    return !query || entry.shortcut.toLocaleLowerCase().includes(query) || entry.expansion.toLocaleLowerCase().includes(query);
-  });
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const isGlass = theme.isGlass;
+
+  if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,12 +37,60 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
     setExpansion('');
   };
 
+  const handleExport = () => {
+    const dataStr = JSON.stringify(entries, null, 2);
+    const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bangla_custom_dictionary_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const content = event.target?.result as string;
+        const parsed = JSON.parse(content);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const validEntries: CustomDictionaryEntry[] = parsed
+            .filter((item: any) => typeof item.shortcut === 'string' && typeof item.expansion === 'string')
+            .map((item: any, idx: number) => ({
+              id: item.id || `imported_${Date.now()}_${idx}`,
+              shortcut: item.shortcut.trim(),
+              expansion: item.expansion.trim(),
+              createdAt: item.createdAt || Date.now(),
+            }));
+
+          if (validEntries.length > 0 && onImportEntries) {
+            onImportEntries(validEntries);
+            setImportStatus(`${validEntries.length} টি শর্টকাট সফলভাবে যোগ হয়েছে!`);
+            setTimeout(() => setImportStatus(null), 3000);
+          }
+        }
+      } catch (err) {
+        setImportStatus('ফাইলটি সঠিক JSON নয়!');
+        setTimeout(() => setImportStatus(null), 3000);
+      }
+    };
+    reader.readAsText(file);
+    if (e.target) e.target.value = '';
+  };
+
   return (
-    <GlassWorkspaceDialog open={isOpen} onClose={onClose} labelledBy="dictionary-dialog-title" widthClass="!w-[min(32rem,calc(100vw-1rem))]">
+    <div
+      id="dictionary-modal-overlay"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/50 backdrop-blur-xs transition-opacity animate-fadeIn"
+      onClick={onClose}
+    >
       <div
         id="dictionary-dialog"
-        tabIndex={-1}
-        className="workspace-dialog w-full max-w-lg max-h-[85vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
+        className="w-full max-w-lg max-h-[85vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border transition-all"
         style={{
           backgroundColor: theme.windowBg,
           borderColor: theme.keyBorder,
@@ -54,6 +101,7 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
             : undefined,
           color: theme.keyText,
         }}
+        onClick={e => e.stopPropagation()}
       >
         {/* Header */}
         <div
@@ -66,7 +114,7 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
           <div className="flex items-center gap-2">
             <BookMarked className="w-5 h-5" style={{ color: theme.accentColor }} />
             <div>
-              <h3 id="dictionary-dialog-title" className="font-semibold text-sm">ব্যক্তিগত অভিধান ও শর্টকাট (Custom Expansions)</h3>
+              <h3 className="font-semibold text-sm">ব্যক্তিগত অভিধান ও শর্টকাট (Custom Expansions)</h3>
               <p className="text-[11px] opacity-70" style={{ color: theme.keySubText }}>
                 ইংরেজি সংক্ষেপ লিখলে স্বয়ংক্রিয়ভাবে পূর্ণ বাংলা শব্দ বা বাক্য প্রসারিত হবে
               </p>
@@ -75,8 +123,6 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
 
           <button
             onClick={onClose}
-            aria-label="অভিধান বন্ধ করুন"
-            title="অভিধান বন্ধ করুন"
             className="p-1 rounded-lg transition-colors hover:opacity-75 cursor-pointer"
             style={{ color: theme.keySubText }}
           >
@@ -92,7 +138,6 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                 ইংরেজি শর্টকাট (যেমন: asl, ty, shuvo)
               </label>
               <input
-                data-dialog-autofocus
                 type="text"
                 value={shortcut}
                 onChange={e => setShortcut(e.target.value)}
@@ -149,27 +194,12 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
             </span>
           </div>
 
-          <label className="mb-1 block">
-            <span className="sr-only">অভিধানে খুঁজুন</span>
-            <input
-              type="search"
-              value={filter}
-              onChange={event => setFilter(event.target.value)}
-              placeholder="শর্টকাট বা বাংলা লেখায় খুঁজুন…"
-              className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
-              style={{ backgroundColor: theme.cardBg, borderColor: theme.keyBorder, color: theme.keyText }}
-              aria-label="অভিধানে খুঁজুন"
-            />
-          </label>
-
           {entries.length === 0 ? (
             <div className="text-center py-8 text-xs opacity-60 font-bangla">
               এখনও কোনো নিজস্ব শর্টকাট যোগ করেননি। উপরের ফর্ম থেকে যেমন "asl" ➔ "আসসালামু আলাইকুম" যোগ করে দেখুন!
             </div>
-          ) : filteredEntries.length === 0 ? (
-            <div className="py-8 text-center text-xs opacity-60" role="status">কোনো মিল পাওয়া যায়নি</div>
           ) : (
-            filteredEntries.map(entry => (
+            entries.map(entry => (
               <div
                 key={entry.id}
                 className="flex items-center justify-between p-2.5 rounded-xl border transition-all"
@@ -189,7 +219,6 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                 <button
                   onClick={() => onDeleteEntry(entry.id)}
                   title="মুছে ফেলুন"
-                  aria-label={`${entry.shortcut} শর্টকাট মুছুন`}
                   className="p-1 rounded-lg hover:text-red-400 opacity-60 hover:opacity-100 transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -198,7 +227,64 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
             ))
           )}
         </div>
+
+        {/* Footer with JSON Backup & Restore */}
+        <div
+          className="px-4 py-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{
+            backgroundColor: theme.headerBg,
+            borderColor: theme.keyBorder,
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExport}
+              disabled={entries.length === 0}
+              className="px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 transition-all hover:opacity-80 cursor-pointer disabled:opacity-40 text-[11px]"
+              style={{
+                backgroundColor: theme.cardBg,
+                borderColor: theme.keyBorder,
+                color: theme.keyText,
+              }}
+              title="শর্টকাটগুলো JSON ফাইল হিসেবে ব্যাকআপ রাখুন"
+            >
+              <Download className="w-3.5 h-3.5 text-sky-400" />
+              <span>রপ্তানি (JSON)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 transition-all hover:opacity-80 cursor-pointer text-[11px]"
+              style={{
+                backgroundColor: theme.cardBg,
+                borderColor: theme.keyBorder,
+                color: theme.keyText,
+              }}
+              title="JSON ব্যাকআপ ফাইল থেকে শর্টকাট ফিরিয়ে আনুন"
+            >
+              <Upload className="w-3.5 h-3.5 text-amber-400" />
+              <span>আমদানি (JSON)</span>
+            </button>
+
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileChange}
+              accept=".json"
+              className="hidden"
+            />
+          </div>
+
+          {importStatus && (
+            <div className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1 font-bangla">
+              <Check className="w-3 h-3" />
+              <span>{importStatus}</span>
+            </div>
+          )}
+        </div>
       </div>
-    </GlassWorkspaceDialog>
+    </div>
   );
 };
