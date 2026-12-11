@@ -366,12 +366,12 @@ export const ChitiLikhunModal: React.FC<ChitiLikhunModalProps> = ({
               margin-bottom: 22px;
             }
             .stamp-badge {
-              border: 2px dashed ${letter.stamp.color};
+              border: 2px dashed ${theme.accentColor};
               padding: 6px 12px;
               text-align: center;
               font-size: 9.5pt;
               font-weight: bold;
-              color: ${letter.stamp.color};
+              color: ${theme.accentColor};
               background: rgba(255,255,255,0.65);
             }
             .date-place {
@@ -447,7 +447,7 @@ export const ChitiLikhunModal: React.FC<ChitiLikhunModalProps> = ({
             <div class="blessing">${letter.blessingHeader}</div>
             <div class="header-row">
               <div class="stamp-badge">
-                ${letter.stamp.name}<br/>${letter.stamp.denomination}
+                ${letter.vintageStampText}
               </div>
               <div class="date-place">${letter.placeAndDate.replace(/\n/g, '<br/>')}</div>
             </div>
@@ -591,7 +591,7 @@ export const ChitiLikhunModal: React.FC<ChitiLikhunModalProps> = ({
             <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom: 16pt;">
               <tr>
                 <td width="30%" valign="top">
-                  <div class="stamp-box">${letter.stamp.name}<br/>${letter.stamp.denomination}</div>
+                  <div class="stamp-box">${letter.vintageStampText}</div>
                 </td>
                 <td width="70%" align="right" valign="top">
                   <div class="date-place">${letter.placeAndDate.replace(/\n/g, '<br/>')}</div>

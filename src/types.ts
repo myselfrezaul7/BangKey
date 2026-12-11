@@ -4,6 +4,13 @@ export type WindowWidth = 'compact' | 'standard' | 'wide' | 'full';
 export type AiPolishMode = 'polish' | 'formal' | 'casual';
 export type RumbleIntensity = 'gentle' | 'medium' | 'strong';
 
+export interface QuickSnippet {
+  id: string;
+  title: string;
+  text: string;
+  category: 'daily' | 'wishes' | 'formal';
+}
+
 export interface VoiceRumbleSettings {
   hapticRumble: boolean;
   visualRumble: boolean;
