@@ -355,7 +355,7 @@ $shortcutRecords | ConvertTo-Json | Set-Content -LiteralPath $shortcutsManifestP
 Write-Output 'BangKey was installed for this Windows user.'
 Write-Output "Desktop shortcut: $($legacyDesktopShortcuts[0])"
 Write-Output "Startup tray helper: $startupShortcut"
-Write-Output 'The editor opens in a Chrome app window at http://127.0.0.1:3000. F12 switches Bangla/English in any app.'
+Write-Output 'The editor opens in a Chrome app window at http://127.0.0.1:3000. F12 switches Bangla/English; Ctrl+Alt+V starts/stops voice typing in the focused app.'
 $runningCompanion = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
   Where-Object { $_.Name -match '^AutoHotkey(64)?\.exe$' -and $_.CommandLine -like "*$companionPath*" } |
   Select-Object -First 1

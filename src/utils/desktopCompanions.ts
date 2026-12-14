@@ -788,6 +788,10 @@ export function buildWindowsAhkCompanionScript(shortcut: DesktopShortcutChoice =
 global BangKeyActive := false
 global TypingBuffer := ""
 global Hook := ""
+global BangKeyGlobalVoiceActive := false
+global BangKeyVoiceTarget := 0
+global BangKeyVoiceTargetRestored := false
+global BangKeyVoiceRestoreBangla := false
 ; Keep these in sync with the current-user Windows installer layout.
 global BangKeyUrl := "http://127.0.0.1:3000/"
 global BangKeyLauncherPath := EnvGet("LOCALAPPDATA") "\\BangKey\\Launch-BangKey.vbs"
@@ -868,11 +872,98 @@ IsBangKeyServerReachable() {
     }
 }
 
+ToggleGlobalVoice(*) {
+    global BangKeyGlobalVoiceActive
+    if (BangKeyGlobalVoiceActive)
+        StopGlobalVoice()
+    else
+        StartGlobalVoice()
+}
+
+StartGlobalVoice() {
+    global BangKeyGlobalVoiceActive, BangKeyLauncherPath, BangKeyActive
+    global BangKeyVoiceTarget, BangKeyVoiceTargetRestored, BangKeyVoiceRestoreBangla
+    if (BangKeyGlobalVoiceActive)
+        return
+
+    BangKeyVoiceTarget := WinGetID("A")
+    BangKeyVoiceTargetRestored := false
+    BangKeyVoiceRestoreBangla := BangKeyActive
+    if (BangKeyActive) {
+        StopBanglaHook()
+        BangKeyActive := false
+        RefreshTrayMode()
+    }
+
+    BangKeyGlobalVoiceActive := true
+    if FileExist(BangKeyLauncherPath) {
+        Run('wscript.exe "' BangKeyLauncherPath '" --global-voice')
+        SetTimer(PollGlobalVoice, 150)
+        ShowHud("Bangla voice চালু হচ্ছে — মাইক্রোফোন অনুমতি দিন", 5000)
+    } else {
+        BangKeyGlobalVoiceActive := false
+        ShowHud("BangKey ইনস্টল নেই — আগে Install/Repair করুন", 4000)
+    }
+}
+
+StopGlobalVoice(*) {
+    global BangKeyGlobalVoiceActive, BangKeyUrl, BangKeyVoiceTarget, BangKeyVoiceRestoreBangla, BangKeyActive
+    if (!BangKeyGlobalVoiceActive)
+        return
+    BangKeyGlobalVoiceActive := false
+    SetTimer(PollGlobalVoice, 0)
+    try {
+        request := ComObject("WinHttp.WinHttpRequest.5.1")
+        request.SetTimeouts(300, 300, 300, 300)
+        request.Open("POST", BangKeyUrl "api/desktop-voice/stop", false)
+        request.Send("{}")
+    }
+    if (BangKeyVoiceRestoreBangla) {
+        BangKeyActive := true
+        StartBanglaHook()
+        RefreshTrayMode()
+        BangKeyVoiceRestoreBangla := false
+    }
+    if (BangKeyVoiceTarget && WinExist("ahk_id " BangKeyVoiceTarget))
+        WinActivate("ahk_id " BangKeyVoiceTarget)
+    ShowHud("Bangla voice বন্ধ", 1800)
+}
+
+PollGlobalVoice() {
+    global BangKeyGlobalVoiceActive, BangKeyUrl, BangKeyVoiceTarget
+    global BangKeyVoiceTargetRestored
+    if (!BangKeyGlobalVoiceActive)
+        return
+    try {
+        request := ComObject("WinHttp.WinHttpRequest.5.1")
+        request.SetTimeouts(300, 300, 300, 300)
+        request.Open("GET", BangKeyUrl "api/desktop-voice/next", false)
+        request.Send()
+        if (request.GetResponseHeader("X-BangKey-Voice-Active") = "0" && BangKeyVoiceTargetRestored) {
+            StopGlobalVoice()
+            return
+        }
+        if (request.GetResponseHeader("X-BangKey-Voice-Ready") = "1" && !BangKeyVoiceTargetRestored) {
+            BangKeyVoiceTargetRestored := true
+            if (BangKeyVoiceTarget && WinExist("ahk_id " BangKeyVoiceTarget))
+                WinActivate("ahk_id " BangKeyVoiceTarget)
+            ShowHud("শুনছি — বলুন, থামাতে Ctrl+Alt+V", 3000)
+        }
+        spokenText := request.ResponseText
+        if (spokenText != "")
+            SendText(spokenText)
+    } catch {
+        ; The local server may still be starting; the next timer tick will retry.
+    }
+}
+
 InitializeBangKeyTray() {
     global A_TrayMenu
     A_TrayMenu.Delete()
     A_TrayMenu.Add("বাংলা চালু", SetBanglaMode)
     A_TrayMenu.Add("English চালু", SetEnglishMode)
+    A_TrayMenu.Add()
+    A_TrayMenu.Add("বাংলা ভয়েস টাইপিং (Ctrl+Alt+V)", ToggleGlobalVoice)
     A_TrayMenu.Add()
     A_TrayMenu.Add("Open BangKey", OpenBangKey)
     A_TrayMenu.Add()
@@ -1042,6 +1133,10 @@ OnBangKeyDown(ih, vk, sc) {
 ; Global Toggle Hotkey (${shortcutLabel})
 ${hotkeySyntax}:: {
     ToggleBangKeyMode()
+}
+
+^!v:: {
+    ToggleGlobalVoice()
 }
 
 InitializeBangKeyTray()

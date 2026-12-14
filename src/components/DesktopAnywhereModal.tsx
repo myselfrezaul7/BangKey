@@ -324,7 +324,8 @@ export const DesktopAnywhereModal: React.FC<DesktopAnywhereModalProps> = ({
                   <p className="text-xs opacity-75 font-bangla mt-1 leading-relaxed">
                     Windows-এর অন্য অ্যাপে বাংলা লিখতে tray-তে BangKey কম্প্যানিয়ন চালু থাকতে হবে।{' '}
                     চালু থাকলে <strong className="font-mono">F12</strong> দিয়ে বাংলা ⇄ English বদলান।
-                    এটি অফলাইনে কাজ করে; ব্রাউজার বন্ধ থাকলেও চলবে।
+                    কথা বলে লিখতে <strong className="font-mono">Ctrl+Alt+V</strong> চাপুন; একই শর্টকাটে থামবে।
+                    প্রথমবার মাইক্রোফোন অনুমতি দিন।
                   </p>
                 </div>
 
@@ -333,9 +334,10 @@ export const DesktopAnywhereModal: React.FC<DesktopAnywhereModalProps> = ({
                   className="rounded-xl border px-3 py-2.5 text-xs font-bangla leading-relaxed"
                   style={{ backgroundColor: theme.windowBg, borderColor: theme.keyBorder }}
                 >
-                  <strong>F12 কাজ করছে না?</strong> BangKey window-র F12 শুধু এখানকার ভাষা বদলায়। অন্য
-                  অ্যাপে টাইপের জন্য Windows tray-তে BangKey আইকনটি চলতে হবে। tray menu থেকেও বাংলা
-                  বা English সরাসরি বেছে নিতে পারবেন।
+                  <strong>অন্য অ্যাপে ভয়েস টাইপিং:</strong> tray helper চালু রেখে{' '}
+                  <span className="font-mono">Ctrl+Alt+V</span> চাপুন। মাইক্রোফোন প্রস্তুত হলে আগের অ্যাপে
+                  ফিরে বলুন; একই শর্টকাটে থামবে। Bangla-তে কিবোর্ড টাইপের জন্য{' '}
+                  <span className="font-mono">F12</span> ব্যবহার করুন।
                 </div>
 
               </div>

@@ -1,8 +1,9 @@
-param()
+param([switch]$GlobalVoice)
 
 $ErrorActionPreference = 'Stop'
 $installRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $url = 'http://127.0.0.1:3000'
+if ($GlobalVoice) { $url += '?bangkeyGlobalVoice=1' }
 $healthUrl = "$url/api/health"
 $serverPath = Join-Path $installRoot 'dist\server.cjs'
 $logDirectory = Join-Path $installRoot 'logs'

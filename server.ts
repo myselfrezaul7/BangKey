@@ -7,6 +7,9 @@ dotenv.config();
 
 const PORT = Number(process.env.PORT ?? 3000);
 let aiClient: GoogleGenAI | null = null;
+let desktopVoiceActive = false;
+let desktopVoiceReady = false;
+const desktopVoiceQueue: string[] = [];
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -59,6 +62,37 @@ async function startServer() {
       status: 'ok',
       hasApiKey: !!process.env.GEMINI_API_KEY,
     });
+  });
+
+  // Loopback relay used by the optional Windows voice shortcut. Only the local BangKey page
+  // posts recognized speech; the AutoHotkey companion polls and types it into the foreground app.
+  app.post('/api/desktop-voice/start', (_req, res) => {
+    desktopVoiceQueue.length = 0;
+    desktopVoiceActive = true;
+    desktopVoiceReady = false;
+    res.json({ ok: true });
+  });
+  app.post('/api/desktop-voice/stop', (_req, res) => {
+    desktopVoiceActive = false;
+    desktopVoiceReady = false;
+    res.json({ ok: true });
+  });
+  app.post('/api/desktop-voice/ready', (req, res) => {
+    desktopVoiceReady = !!req.body?.ready;
+    res.json({ ok: true });
+  });
+  app.post('/api/desktop-voice/chunk', (req, res) => {
+    const text = typeof req.body?.text === 'string' ? req.body.text : '';
+    if (desktopVoiceActive && text.trim()) desktopVoiceQueue.push(text);
+    res.json({ ok: true });
+  });
+  app.get('/api/desktop-voice/status', (_req, res) => {
+    res.json({ active: desktopVoiceActive, ready: desktopVoiceReady });
+  });
+  app.get('/api/desktop-voice/next', (_req, res) => {
+    res.setHeader('X-BangKey-Voice-Active', desktopVoiceActive ? '1' : '0');
+    res.setHeader('X-BangKey-Voice-Ready', desktopVoiceReady ? '1' : '0');
+    res.type('text/plain').send(desktopVoiceQueue.shift() ?? '');
   });
 
   // Google Gemini Bangla AI Transliterate & Smart Grammar/Tone Polish

@@ -46,6 +46,9 @@ const DEFAULT_VOICE_RUMBLE: VoiceRumbleSettings = {
 };
 
 export default function App() {
+  const [isGlobalVoiceLaunch] = useState(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('bangkeyGlobalVoice') === '1'
+  );
   // Theme state
   const [activeTheme, setActiveTheme] = useState<ThemeConfig>(() => {
     if (typeof window !== 'undefined') {
@@ -273,6 +276,7 @@ export default function App() {
   // Gboard Voice Dictation + Rumble Hook
   const voiceDictation = useVoiceDictation({
     rumbleSettings: voiceRumbleSettings,
+    relayToDesktop: isGlobalVoiceLaunch,
     onTranscriptReady: useCallback(
       (transcript: string) => {
         setActiveBuffer('');
@@ -281,6 +285,35 @@ export default function App() {
       [insertTextAtCaret]
     ),
   });
+
+  useEffect(() => {
+    if (!isGlobalVoiceLaunch) return;
+    let stopped = false;
+    let stopRequested = false;
+    void fetch('/api/desktop-voice/start', { method: 'POST' })
+      .then(() => voiceDictation.startListening())
+      .catch(() => {
+        stopRequested = true;
+      });
+
+    const timer = window.setInterval(() => {
+      if (stopped || stopRequested) return;
+      void fetch('/api/desktop-voice/status')
+        .then(response => response.json() as Promise<{ active: boolean }>)
+        .then(status => {
+          if (!status.active && !stopRequested) {
+            stopRequested = true;
+            voiceDictation.stopListening();
+          }
+        })
+        .catch(() => {});
+    }, 350);
+
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [isGlobalVoiceLaunch]);
 
   const handleToggleVoice = useCallback(() => {
     if (voiceDictation.isListening) {
@@ -1194,6 +1227,7 @@ export default function App() {
         {/* 3. Gboard Live Voice Dictation & Rumble Bar (Docked dynamically when active) */}
         <VoiceDictationOverlay
           theme={activeTheme}
+          isGlobalVoice={isGlobalVoiceLaunch}
           isListening={voiceDictation.isListening}
           isProcessing={voiceDictation.isProcessing}
           isSpeaking={voiceDictation.isSpeaking}

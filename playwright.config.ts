@@ -15,7 +15,7 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
   },
   webServer: {
-    command: 'bun run vite --host 127.0.0.1 --port 4173',
+    command: 'bun run tsx scripts/start-test-server.ts',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

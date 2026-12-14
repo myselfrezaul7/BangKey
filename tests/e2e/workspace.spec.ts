@@ -47,8 +47,9 @@ test('Windows setup explains global companion requirement and install path', asy
   const companion = page.locator('#desktop-anywhere-modal');
   await expect(companion).toBeVisible();
   await companion.getByRole('button', { name: /Windows অ্যাপ/ }).click();
-  await expect(companion.getByRole('note')).toContainText('tray-তে BangKey');
-  await expect(companion.getByRole('note')).toContainText('অন্য অ্যাপে টাইপের জন্য');
+  await expect(companion.getByRole('note')).toContainText('tray helper');
+  await expect(companion.getByRole('note')).toContainText('Ctrl+Alt+V');
+  await expect(companion.getByRole('note')).toContainText('আগের অ্যাপে ফিরে বলুন');
   await expect(companion.getByText(/Install-BangKey\.ps1 -Install/)).toBeVisible();
   await expect(companion.getByText(/-Uninstall/)).toBeVisible();
 });
@@ -57,8 +58,88 @@ test('Windows companion buffers printable letters until word commit', async () =
   const companion = await readFile('desktop/windows/BangKey-Windows-F12.ahk', 'utf8');
   expect(companion).toContain('WordMap["ami"] := "আমি"');
   expect(companion).toContain('F12:: {');
+  expect(companion).toContain('^!v:: {');
+  expect(companion).toContain('SetTimer(PollGlobalVoice, 150)');
+  expect(companion).toContain('X-BangKey-Voice-Active');
   expect(companion).toContain('RegExMatch(keyName, "i)^[a-z0-9]$")');
   expect(companion).toContain('Printable keys are handled by OnChar; keep letters in the same phonetic word.');
+});
+
+test('desktop voice relay streams Bengali phrases to the tray companion', async ({ page }) => {
+  const relay = await page.evaluate(async () => {
+    await fetch('/api/desktop-voice/start', { method: 'POST' });
+    await fetch('/api/desktop-voice/ready', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ready: true }),
+    });
+    await fetch('/api/desktop-voice/chunk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'আমি বলছি ' }),
+    });
+    const status = await fetch('/api/desktop-voice/status').then(response => response.json());
+    const next = await fetch('/api/desktop-voice/next');
+    const chunk = await next.text();
+    await fetch('/api/desktop-voice/stop', { method: 'POST' });
+    const stopped = await fetch('/api/desktop-voice/status').then(response => response.json());
+    return {
+      status,
+      active: next.headers.get('X-BangKey-Voice-Active'),
+      ready: next.headers.get('X-BangKey-Voice-Ready'),
+      chunk,
+      stopped,
+    };
+  });
+
+  expect(relay).toEqual({
+    status: { active: true, ready: true },
+    active: '1',
+    ready: '1',
+    chunk: 'আমি বলছি ',
+    stopped: { active: false, ready: false },
+  });
+});
+
+test('global voice launch listens and relays live Bengali recognition', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'AudioContext', { configurable: true, value: undefined });
+    Object.defineProperty(window, 'webkitAudioContext', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [] }) },
+    });
+    const MockSpeechRecognition = class {
+      lang = '';
+      continuous = false;
+      interimResults = false;
+      onresult: ((event: any) => void) | null = null;
+      onerror: ((event: any) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        setTimeout(() => {
+          const result = Object.assign([{ transcript: 'আমি বলছি' }], { isFinal: true });
+          this.onresult?.({ resultIndex: 0, results: [result] });
+        }, 100);
+      }
+      stop() {}
+      abort() {}
+    };
+    (window as any).SpeechRecognition = MockSpeechRecognition;
+    (window as any).webkitSpeechRecognition = MockSpeechRecognition;
+  });
+
+  await page.goto('/?bangkeyGlobalVoice=1');
+  const voicePanel = page.locator('#voice-dictation-bar');
+  await expect(voicePanel).toBeVisible();
+  await expect(voicePanel).toContainText('আমি বলছি');
+
+  const relayed = await page.evaluate(async () => {
+    const response = await fetch('/api/desktop-voice/next');
+    return response.text();
+  });
+  expect(relayed).toBe('আমি বলছি ');
+  await page.locator('#voice-dictation-bar').getByRole('button', { name: 'থামুন' }).click();
 });
 test('always-visible language buttons switch Bangla and English accessibly', async ({ page }) => {
   const bangla = page.locator('#mode-phonetic-btn');

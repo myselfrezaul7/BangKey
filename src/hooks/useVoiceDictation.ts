@@ -29,6 +29,7 @@ interface SpeechRecognitionLike {
 
 interface UseVoiceDictationOptions {
   rumbleSettings: VoiceRumbleSettings;
+  relayToDesktop?: boolean;
   onTranscriptReady: (transcript: string) => void;
 }
 
@@ -63,6 +64,7 @@ function applyQuickLocalPunctuation(text: string): string {
 
 export function useVoiceDictation({
   rumbleSettings,
+  relayToDesktop = false,
   onTranscriptReady,
 }: UseVoiceDictationOptions) {
   const [isListening, setIsListening] = useState(false);
@@ -242,6 +244,13 @@ export function useVoiceDictation({
       isListeningRef.current = true;
       startedAtRef.current = Date.now();
       setIsListening(true);
+      if (relayToDesktop) {
+        void fetch('/api/desktop-voice/ready', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ready: true }),
+        }).catch(() => {});
+      }
 
       // Tactile Gboard wake-up rumble
       triggerVoiceRumble('start', rumbleSettingsRef.current, 0.75);
@@ -324,7 +333,7 @@ export function useVoiceDictation({
       }
 
       // Start MediaRecorder to send high-accuracy audio to Gemini 3.5 Transcribe
-      if (typeof MediaRecorder !== 'undefined') {
+      if (!relayToDesktop && typeof MediaRecorder !== 'undefined') {
         const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
         const chosenType = preferredTypes.find(t => MediaRecorder.isTypeSupported(t)) || '';
         recorderMimeTypeRef.current = chosenType ? chosenType.split(';')[0] : 'audio/webm';
@@ -381,6 +390,13 @@ export function useVoiceDictation({
             if (finalAppend.trim()) {
               liveFinalRef.current = `${liveFinalRef.current} ${finalAppend.trim()}`.trim();
               setLiveFinalDraft(liveFinalRef.current);
+              if (relayToDesktop) {
+                void fetch('/api/desktop-voice/chunk', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ text: `${finalAppend.trim()} ` }),
+                }).catch(() => {});
+              }
             }
             liveInterimRef.current = interim.trim();
             setLiveInterimText(liveInterimRef.current);
@@ -405,6 +421,17 @@ export function useVoiceDictation({
         } catch {
           // Proceed with MediaRecorder + Gemini Transcribe only
         }
+      } else if (relayToDesktop) {
+        setError('এই Chrome সংস্করণে লাইভ বাংলা ভয়েস টাইপিং পাওয়া যায়নি।');
+        isListeningRef.current = false;
+        setIsListening(false);
+        void fetch('/api/desktop-voice/ready', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ready: false }),
+        }).catch(() => {});
+        cleanupResources();
+        return;
       }
 
       // Live duration timer
@@ -415,6 +442,13 @@ export function useVoiceDictation({
       cleanupResources();
       isListeningRef.current = false;
       setIsListening(false);
+      if (relayToDesktop) {
+        void fetch('/api/desktop-voice/ready', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ready: false }),
+        }).catch(() => {});
+      }
       const errName = err instanceof Error ? err.name : '';
       if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
         setError('মাইক্রোফোন অনুমতি দেওয়া হয়নি। ব্রাউজার থেকে মাইক্রোফোন চালু করুন।');
@@ -422,7 +456,7 @@ export function useVoiceDictation({
         setError('মাইক্রোফোন চালু করা যায়নি। ডিভাইস চেক করুন।');
       }
     }
-  }, [cleanupResources, isProcessing, submitAudioAndDraft]);
+  }, [cleanupResources, isProcessing, relayToDesktop, submitAudioAndDraft]);
 
   const stopListening = useCallback(() => {
     if (!isListeningRef.current) return;
@@ -430,6 +464,15 @@ export function useVoiceDictation({
     shouldCommitRef.current = true;
     setIsListening(false);
     triggerVoiceRumble('stop', rumbleSettingsRef.current, 0.5);
+
+    if (relayToDesktop) {
+      void fetch('/api/desktop-voice/stop', { method: 'POST' }).catch(() => {});
+      cleanupResources();
+      setLiveFinalDraft('');
+      setLiveInterimText('');
+      setDurationSeconds(0);
+      return;
+    }
 
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
@@ -447,7 +490,7 @@ export function useVoiceDictation({
     }
 
     cleanupResources();
-  }, [cleanupResources, submitAudioAndDraft]);
+  }, [cleanupResources, relayToDesktop, submitAudioAndDraft]);
 
   const cancelListening = useCallback(() => {
     isListeningRef.current = false;
@@ -461,6 +504,10 @@ export function useVoiceDictation({
     setLiveInterimText('');
     setDurationSeconds(0);
 
+    if (relayToDesktop) {
+      void fetch('/api/desktop-voice/stop', { method: 'POST' }).catch(() => {});
+    }
+
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       try {
         mediaRecorderRef.current.stop();
@@ -469,7 +516,7 @@ export function useVoiceDictation({
       }
     }
     cleanupResources();
-  }, [cleanupResources]);
+  }, [cleanupResources, relayToDesktop]);
 
   const clearError = useCallback(() => setError(null), []);
 

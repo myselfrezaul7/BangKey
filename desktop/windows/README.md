@@ -17,6 +17,7 @@ The installer builds the app, copies it to `%LOCALAPPDATA%\BangKey`, replaces th
 
 - In BangKey, use the visible **বাংলা / EN** buttons.
 - In Word, Notepad, WhatsApp Desktop, and other apps, use **F12** to switch modes. Type Banglish and press **Space** to commit a word; press F12 again for English.
+- For Bengali voice typing in the focused Windows app, press **Ctrl+Alt+V**. BangKey opens its local voice listener, asks for microphone permission if needed, returns focus to the app you were using, and types recognized Bengali phrases there. Press **Ctrl+Alt+V** again to stop. Chrome live speech recognition and an internet connection are required; this live relay does not need a Gemini API key.
 - Right-click the BangKey tray icon to choose **বাংলা চালু** or **English চালু** directly, open the editor, or exit the helper. The tray tooltip shows the current mode.
 
 To remove BangKey's local install and its shortcuts, run this from the checkout:

@@ -5,6 +5,7 @@ import { ThemeConfig, VoiceRumbleSettings } from '../types';
 
 interface VoiceDictationOverlayProps {
   theme: ThemeConfig;
+  isGlobalVoice?: boolean;
   isListening: boolean;
   isProcessing: boolean;
   isSpeaking: boolean;
@@ -29,6 +30,7 @@ function formatTimer(seconds: number): string {
 
 export const VoiceDictationOverlay: React.FC<VoiceDictationOverlayProps> = ({
   theme,
+  isGlobalVoice = false,
   isListening,
   isProcessing,
   isSpeaking,
@@ -262,7 +264,7 @@ export const VoiceDictationOverlay: React.FC<VoiceDictationOverlayProps> = ({
                     <button
                       type="button"
                       onClick={onStopAndCommit}
-                      title="থামুন ও টেক্সট বসান"
+                      title={isGlobalVoice ? 'গ্লোবাল ভয়েস টাইপিং থামান' : 'থামুন ও টেক্সট বসান'}
                       className="h-9 px-3 rounded-xl flex items-center gap-1.5 text-xs font-semibold font-bangla cursor-pointer shadow-sm transition-transform active:scale-95"
                       style={{
                         backgroundColor: theme.accentColor,
@@ -270,7 +272,7 @@ export const VoiceDictationOverlay: React.FC<VoiceDictationOverlayProps> = ({
                       }}
                     >
                       <Square className="w-3 h-3 fill-current" />
-                      <span>বসান</span>
+                      <span>{isGlobalVoice ? 'থামুন' : 'বসান'}</span>
                     </button>
                   </>
                 )}
