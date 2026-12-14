@@ -8,13 +8,11 @@ import {
   Check,
   Sparkles,
   Keyboard,
-  ArrowUpRight,
 } from 'lucide-react';
 import { ThemeConfig } from '../types';
 import {
   DesktopShortcutChoice,
   downloadChromeExtensionZip,
-  downloadWindowsAhkCompanion,
 } from '../utils/desktopCompanions';
 
 interface DesktopAnywhereModalProps {
@@ -39,7 +37,6 @@ export const DesktopAnywhereModal: React.FC<DesktopAnywhereModalProps> = ({
   const [activeTab, setActiveTab] = useState<TabId>('minibar');
   const [shortcut, setShortcut] = useState<DesktopShortcutChoice>('F12');
   const [downloadedExt, setDownloadedExt] = useState(false);
-  const [downloadedWin, setDownloadedWin] = useState(false);
 
   if (!isOpen) return null;
 
@@ -49,12 +46,6 @@ export const DesktopAnywhereModal: React.FC<DesktopAnywhereModalProps> = ({
     downloadChromeExtensionZip(shortcut);
     setDownloadedExt(true);
     setTimeout(() => setDownloadedExt(false), 3000);
-  };
-
-  const handleDownloadWindows = () => {
-    downloadWindowsAhkCompanion(shortcut);
-    setDownloadedWin(true);
-    setTimeout(() => setDownloadedWin(false), 3000);
   };
 
   const tabs: { id: TabId; label: string; sub: string; icon: React.ReactNode }[] = [
@@ -331,54 +322,22 @@ export const DesktopAnywhereModal: React.FC<DesktopAnywhereModalProps> = ({
                     ১০০% অফলাইন Windows কম্প্যানিয়ন — Word, WhatsApp, Notepad সব অ্যাপে
                   </h3>
                   <p className="text-xs opacity-75 font-bangla mt-1 leading-relaxed">
-                    অভ্র বা রিদমিকের মতো Windows-এর যেকোনো সফটওয়্যারে গিয়ে{' '}
-                    <strong className="font-mono">{shortcutLabel}</strong> চাপলেই বাংলা ফনেটিক চালু
-                    হবে। এটি সম্পূর্ণ অফলাইন AutoHotkey v2 স্ক্রিপ্ট—ব্রাউজার বন্ধ থাকলেও কাজ করবে!
+                    Windows-এর অন্য অ্যাপে বাংলা লিখতে tray-তে BangKey কম্প্যানিয়ন চালু থাকতে হবে।{' '}
+                    চালু থাকলে <strong className="font-mono">F12</strong> দিয়ে বাংলা ⇄ English বদলান।
+                    এটি অফলাইনে কাজ করে; ব্রাউজার বন্ধ থাকলেও চলবে।
                   </p>
                 </div>
 
-                {/* Shortcut Picker */}
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-xs font-semibold font-bangla">গ্লোবাল হট-কী:</span>
-                  <div className="flex items-center gap-1.5">
-                    {(['F12', 'CtrlShiftSpace'] as DesktopShortcutChoice[]).map(opt => (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => setShortcut(opt)}
-                        className="px-3 h-8 rounded-xl text-xs font-mono font-semibold cursor-pointer border"
-                        style={{
-                          backgroundColor:
-                            shortcut === opt ? theme.accentColor : theme.windowBg,
-                          color: shortcut === opt ? theme.accentText : theme.keyText,
-                          borderColor:
-                            shortcut === opt ? theme.accentColor : theme.keyBorder,
-                        }}
-                      >
-                        {opt === 'F12' ? 'F12 (Avro)' : 'Ctrl+Shift+Space'}
-                      </button>
-                    ))}
-                  </div>
+                <div
+                  role="note"
+                  className="rounded-xl border px-3 py-2.5 text-xs font-bangla leading-relaxed"
+                  style={{ backgroundColor: theme.windowBg, borderColor: theme.keyBorder }}
+                >
+                  <strong>F12 কাজ করছে না?</strong> BangKey window-র F12 শুধু এখানকার ভাষা বদলায়। অন্য
+                  অ্যাপে টাইপের জন্য Windows tray-তে BangKey আইকনটি চলতে হবে। tray menu থেকেও বাংলা
+                  বা English সরাসরি বেছে নিতে পারবেন।
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleDownloadWindows}
-                  className="w-full h-11 rounded-2xl text-sm font-bold font-bangla flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.98] shadow-md"
-                  style={{ backgroundColor: theme.accentColor, color: theme.accentText }}
-                >
-                  {downloadedWin ? (
-                    <>
-                      <Check className="w-4 h-4" />
-                      <span>ডাউনলোড হয়েছে! ডাবল-ক্লিক করে চালু করুন</span>
-                    </>
-                  ) : (
-                    <>
-                      <Download className="w-4 h-4" />
-                      <span>BangKey-Windows-{shortcut}.ahk ডাউনলোড</span>
-                    </>
-                  )}
-                </button>
               </div>
 
               {/* 3-Step Setup */}
@@ -386,37 +345,34 @@ export const DesktopAnywhereModal: React.FC<DesktopAnywhereModalProps> = ({
                 className="rounded-2xl border p-4 flex flex-col gap-2.5 text-xs font-bangla"
                 style={{ backgroundColor: theme.cardBg, borderColor: theme.keyBorder }}
               >
-                <div className="font-bold text-sm">এককালীন সেটআপ:</div>
+                <div className="font-bold text-sm">একবার Install / Repair করুন:</div>
                 <div className="flex gap-2.5">
                   <span className="font-mono font-bold" style={{ color: theme.accentColor }}>1.</span>
                   <span>
-                    ফ্রি ওপেন-সোর্স{' '}
-                    <a
-                      href="https://www.autohotkey.com/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline inline-flex items-center gap-0.5 font-semibold"
-                      style={{ color: theme.accentColor }}
-                    >
-                      AutoHotkey v2
-                      <ArrowUpRight className="w-3 h-3" />
-                    </a>{' '}
-                    ইন্সটল করুন (মাত্র ২ মেগাবাইট)।
+                    AutoHotkey v2 ও Node.js থাকলে BangKey checkout-এর root folder থেকে PowerShell-এ নিচের
+                    command চালান (কোনো admin access লাগে না):
                   </span>
                 </div>
+                <code className="block rounded-lg px-2.5 py-2 font-mono text-[11px] leading-relaxed break-all" style={{ backgroundColor: theme.windowBg }}>
+                  powershell -NoProfile -ExecutionPolicy Bypass -File .\desktop\windows\Install-BangKey.ps1 -Install
+                </code>
                 <div className="flex gap-2.5">
                   <span className="font-mono font-bold" style={{ color: theme.accentColor }}>2.</span>
                   <span>
-                    ডাউনলোড করা <strong>BangKey-Windows-{shortcut}.ahk</strong> ফাইলে ডাবল-ক্লিক
-                    করুন (টাস্কবার ট্রে-তে চালু হয়ে যাবে)।
+                    installer পুরনো AI Studio shortcut ঠিক করে BangKey app ও tray helper সেটআপ করবে। Sign-in-এর
+                    পর helper tray-তে নিজে চালু হবে। আবার চালালে একই command repair করবে।
                   </span>
                 </div>
                 <div className="flex gap-2.5">
                   <span className="font-mono font-bold" style={{ color: theme.accentColor }}>3.</span>
                   <span>
-                    এখন MS Word, WhatsApp Desktop, Excel বা Notepad-এ গিয়ে{' '}
-                    <strong>{shortcutLabel}</strong> চেপে সরাসরি বাংলা লিখুন!
+                    tray-তে BangKey আইকন দেখুন, তারপর Word, WhatsApp, Excel বা Notepad-এ গিয়ে{' '}
+                    <strong>F12</strong> চাপুন। English-এ ফিরতে আবার F12 চাপুন।
                   </span>
+                </div>
+                <div className="pt-1 text-[11px] opacity-70">
+                  Helper-কে সরাতে একই checkout command-এ <code className="font-mono">-Install</code> বদলে{' '}
+                  <code className="font-mono">-Uninstall</code> দিন।
                 </div>
               </div>
             </div>

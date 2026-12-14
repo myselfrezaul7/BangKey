@@ -42,39 +42,36 @@ test('PWA manifest keeps the Windows app name and install identity', async ({ pa
   });
 });
 
-test('Windows companion download contains offline phonetic typing and editing behavior', async ({ page }) => {
+test('Windows setup explains global companion requirement and install path', async ({ page }) => {
   await page.locator('#desktop-anywhere-btn').click();
   const companion = page.locator('#desktop-anywhere-modal');
   await expect(companion).toBeVisible();
   await companion.getByRole('button', { name: /Windows অ্যাপ/ }).click();
-
-  const downloadPromise = page.waitForEvent('download');
-  await companion.getByRole('button', { name: /BangKey-Windows-F12\.ahk ডাউনলোড/ }).click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('BangKey-Windows-F12.ahk');
-  const content = await readFile((await download.path())!, 'utf8');
-
-  expect(content).toContain('#Requires AutoHotkey v2.0');
-  expect(content).toContain('global WordMap := Map()');
-  expect(content).toContain('WordMap["ami"] := "আমি"');
-  expect(content).toContain('Hook := InputHook("L0")');
-  expect(content).not.toContain('InputHook("V L0")');
-  expect(content).toContain('Hook.KeyOpt("{Space}{Enter}{Backspace}{Escape}", "+NS")');
-  expect(content).toContain('CommitBuffer("")\n        SendText(ch)');
-  expect(content).toContain('Send("{Escape}")');
-  expect(content).toContain('F12:: {');
+  await expect(companion.getByRole('note')).toContainText('tray-তে BangKey');
+  await expect(companion.getByRole('note')).toContainText('অন্য অ্যাপে টাইপের জন্য');
+  await expect(companion.getByText(/Install-BangKey\.ps1 -Install/)).toBeVisible();
+  await expect(companion.getByText(/-Uninstall/)).toBeVisible();
 });
 
-test('mode tabs support keyboard selection and remember the selected mode', async ({ page }) => {
-  const modes = page.locator('.workspace-mode-switcher [role="radio"]');
-  await expect(modes).toHaveCount(3);
-  await modes.nth(1).click();
-  await expect(modes.nth(1)).toHaveAttribute('aria-checked', 'true');
-  await page.reload();
-  await expect(page.locator('.workspace-mode-switcher [role="radio"]').nth(1)).toHaveAttribute('aria-checked', 'true');
-  await page.locator('.workspace-mode-switcher [role="radio"]').nth(2).focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(page.locator('.workspace-mode-switcher [role="radio"]').nth(1)).toHaveAttribute('aria-checked', 'true');
+test('Windows companion buffers printable letters until word commit', async () => {
+  const companion = await readFile('desktop/windows/BangKey-Windows-F12.ahk', 'utf8');
+  expect(companion).toContain('WordMap["ami"] := "আমি"');
+  expect(companion).toContain('F12:: {');
+  expect(companion).toContain('RegExMatch(keyName, "i)^[a-z0-9]$")');
+  expect(companion).toContain('Printable keys are handled by OnChar; keep letters in the same phonetic word.');
+});
+test('always-visible language buttons switch Bangla and English accessibly', async ({ page }) => {
+  const bangla = page.locator('#mode-phonetic-btn');
+  const english = page.locator('#mode-english-btn');
+  await expect(bangla).toHaveAttribute('aria-pressed', 'true');
+  await expect(english).toHaveAttribute('aria-pressed', 'false');
+
+  await english.click();
+  await expect(english).toHaveAttribute('aria-pressed', 'true');
+  await expect(bangla).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('F12');
+  await expect(bangla).toHaveAttribute('aria-pressed', 'true');
+  await expect(english).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('virtual keys type and delete without leaking action keys into the editor', async ({ page }) => {

@@ -8,8 +8,11 @@
 ; =====================================================================
 
 global BangKeyActive := false
-global Buffer := ""
+global TypingBuffer := ""
 global Hook := ""
+; Keep these in sync with the current-user Windows installer layout.
+global BangKeyUrl := "http://127.0.0.1:3000/"
+global BangKeyLauncherPath := EnvGet("LOCALAPPDATA") "\BangKey\Launch-BangKey.vbs"
 
 global WordMap := Map()
 WordMap["ami"] := "আমি"
@@ -598,6 +601,88 @@ ShowHud(msg, duration := 1400) {
     SetTimer(() => ToolTip(), -duration)
 }
 
+RefreshTrayMode() {
+    global BangKeyActive
+    global A_TrayMenu, A_IconTip
+    if (BangKeyActive) {
+        A_TrayMenu.Check("বাংলা চালু")
+        A_TrayMenu.Uncheck("English চালু")
+        A_IconTip := "BangKey — বাংলা চালু"
+    } else {
+        A_TrayMenu.Uncheck("বাংলা চালু")
+        A_TrayMenu.Check("English চালু")
+        A_IconTip := "BangKey — English চালু"
+    }
+}
+
+SetBanglaMode(*) {
+    global BangKeyActive
+    if (BangKeyActive)
+        return
+    BangKeyActive := true
+    StartBanglaHook()
+    RefreshTrayMode()
+    ShowHud("BangKey: বাংলা চালু (F12 চাপলে English)")
+}
+
+SetEnglishMode(*) {
+    global BangKeyActive
+    if (!BangKeyActive)
+        return
+    StopBanglaHook()
+    BangKeyActive := false
+    RefreshTrayMode()
+    ShowHud("BangKey: English (F12 চাপলে বাংলা)")
+}
+
+ToggleBangKeyMode(*) {
+    global BangKeyActive
+    if (BangKeyActive)
+        SetEnglishMode()
+    else
+        SetBanglaMode()
+}
+
+OpenBangKey(*) {
+    global BangKeyUrl, BangKeyLauncherPath
+    if FileExist(BangKeyLauncherPath) {
+        Run('wscript.exe "' BangKeyLauncherPath '"')
+        return
+    }
+    if IsBangKeyServerReachable() {
+        Run(BangKeyUrl)
+        return
+    }
+    MsgBox("BangKey is not installed yet. Open the BangKey installer or setup guide, then try again.", "BangKey")
+}
+
+IsBangKeyServerReachable() {
+    global BangKeyUrl
+    try {
+        request := ComObject("WinHttp.WinHttpRequest.5.1")
+        request.SetTimeouts(250, 250, 250, 250)
+        request.Open("GET", BangKeyUrl, false)
+        request.Send()
+        return request.Status >= 200 && request.Status < 400
+    } catch {
+        return false
+    }
+}
+
+InitializeBangKeyTray() {
+    global A_TrayMenu
+    A_TrayMenu.Delete()
+    A_TrayMenu.Add("বাংলা চালু", SetBanglaMode)
+    A_TrayMenu.Add("English চালু", SetEnglishMode)
+    A_TrayMenu.Add()
+    A_TrayMenu.Add("Open BangKey", OpenBangKey)
+    A_TrayMenu.Add()
+    A_TrayMenu.Add("Exit BangKey", (*) => ExitApp())
+    A_TrayMenu.Default := "Open BangKey"
+    A_TrayMenu.ClickCount := 2
+    RefreshTrayMode()
+}
+
 TransliterateBangla(str) {
     global WordMap
     if (str = "")
@@ -666,10 +751,10 @@ TransliterateBangla(str) {
 }
 
 CommitBuffer(suffix := "") {
-    global Buffer
-    if (Buffer != "") {
-        bangla := TransliterateBangla(Buffer)
-        Buffer := ""
+    global TypingBuffer
+    if (TypingBuffer != "") {
+        bangla := TransliterateBangla(TypingBuffer)
+        TypingBuffer := ""
         ToolTip()
         SendText(bangla . suffix)
     } else if (suffix != "") {
@@ -678,8 +763,8 @@ CommitBuffer(suffix := "") {
 }
 
 StartBanglaHook() {
-    global Hook, Buffer
-    Buffer := ""
+    global Hook, TypingBuffer
+    TypingBuffer := ""
     ; Text is hidden by default. This is what prevents English keystrokes leaking into the app.
     Hook := InputHook("L0")
     ; Observe non-text keys, but let normal navigation and shortcuts continue to the app.
@@ -692,7 +777,7 @@ StartBanglaHook() {
 }
 
 StopBanglaHook() {
-    global Hook, Buffer
+    global Hook, TypingBuffer
     CommitBuffer("")
     if IsObject(Hook) {
         Hook.Stop()
@@ -702,10 +787,10 @@ StopBanglaHook() {
 }
 
 OnBangKeyChar(ih, ch) {
-    global Buffer
+    global TypingBuffer
     if RegExMatch(ch, "^[a-zA-Z]$") {
-        Buffer .= ch
-        ToolTip(Buffer . " ➔ " . TransliterateBangla(Buffer))
+        TypingBuffer .= ch
+        ToolTip(TypingBuffer . " ➔ " . TransliterateBangla(TypingBuffer))
     } else if (ch = ".") {
         CommitBuffer("। ")
     } else {
@@ -716,28 +801,28 @@ OnBangKeyChar(ih, ch) {
 }
 
 OnBangKeyDown(ih, vk, sc) {
-    global Buffer
+    global TypingBuffer
     keyName := GetKeyName(Format("vk{:x}sc{:x}", vk, sc))
     if (keyName = "Space") {
         CommitBuffer(" ")
     } else if (keyName = "Enter") {
-        if (Buffer != "") {
+        if (TypingBuffer != "") {
             CommitBuffer("")
         }
         Send("{Enter}")
     } else if (keyName = "Backspace") {
-        if (Buffer != "") {
-            Buffer := SubStr(Buffer, 1, StrLen(Buffer) - 1)
-            if (Buffer != "")
-                ToolTip(Buffer . " ➔ " . TransliterateBangla(Buffer))
+        if (TypingBuffer != "") {
+            TypingBuffer := SubStr(TypingBuffer, 1, StrLen(TypingBuffer) - 1)
+            if (TypingBuffer != "")
+                ToolTip(TypingBuffer . " ➔ " . TransliterateBangla(TypingBuffer))
             else
                 ToolTip()
         } else {
             Send("{Backspace}")
         }
     } else if (keyName = "Escape") {
-        if (Buffer != "") {
-            Buffer := ""
+        if (TypingBuffer != "") {
+            TypingBuffer := ""
             ToolTip()
         } else {
             Send("{Escape}")
@@ -747,6 +832,8 @@ OnBangKeyDown(ih, vk, sc) {
         || keyName = "Alt" || keyName = "LAlt" || keyName = "RAlt"
         || keyName = "LWin" || keyName = "RWin") {
         ; Modifiers are passed through; wait for the following shortcut key.
+    } else if (RegExMatch(keyName, "i)^[a-z0-9]$")) {
+        ; Printable keys are handled by OnChar; keep letters in the same phonetic word.
     } else {
         ; Commit before caret movement, function keys, and application shortcuts.
         CommitBuffer("")
@@ -755,15 +842,8 @@ OnBangKeyDown(ih, vk, sc) {
 
 ; Global Toggle Hotkey (F12)
 F12:: {
-    global BangKeyActive
-    BangKeyActive := !BangKeyActive
-    if (BangKeyActive) {
-        StartBanglaHook()
-        ShowHud("BangKey: বাংলা চালু (F12 চাপলে English)")
-    } else {
-        StopBanglaHook()
-        ShowHud("BangKey: English (F12 চাপলে বাংলা)")
-    }
+    ToggleBangKeyMode()
 }
 
-ShowHud("BangKey Windows Ready — F12 চাপুন বাংলা টাইপ করতে!", 2500)
+InitializeBangKeyTray()
+ShowHud("BangKey tray ready — F12 চাপুন বাংলা/English বদলাতে", 2500)

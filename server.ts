@@ -2,11 +2,10 @@ import express from 'express';
 import path from 'path';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
-import { createServer as createViteServer } from 'vite';
 
 dotenv.config();
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT ?? 3000);
 let aiClient: GoogleGenAI | null = null;
 
 function getAiClient(): GoogleGenAI {
@@ -56,6 +55,7 @@ async function startServer() {
   // Health check endpoint
   app.get('/api/health', (_req, res) => {
     res.json({
+      app: 'BangKey',
       status: 'ok',
       hasApiKey: !!process.env.GEMINI_API_KEY,
     });
@@ -406,6 +406,7 @@ ${text}
 
   // Vite development middleware or production static serving
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -419,8 +420,8 @@ ${text}
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`BangKey server running on http://0.0.0.0:${PORT}`);
+  app.listen(PORT, '127.0.0.1', () => {
+    console.log(`BangKey server running on http://127.0.0.1:${PORT}`);
   });
 }
 

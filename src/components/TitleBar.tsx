@@ -95,24 +95,24 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         </div>
       </div>
 
-      {/* Zone 2 (Center): Clean Segmented Language Switcher with F12 Shortcut Hint */}
+      {/* Zone 2 (Center): Always-visible language switcher */}
       <div
         className="flex items-center p-0.5 rounded-xl border gap-0.5"
         style={{
           backgroundColor: theme.cardBg,
           borderColor: theme.keyBorder,
         }}
-        role="tablist"
-        aria-label="ইনপুট ভাষা (F12)"
-        title="F12 চেপে মুহূর্তেই বাংলা ⇄ English পরিবর্তন করুন"
+        role="group"
+        aria-label="টাইপিং ভাষা"
       >
         <button
           id="mode-phonetic-btn"
           type="button"
-          role="tab"
-          aria-selected={mode === 'phonetic'}
+          aria-label="বাংলা ফনেটিক"
+          aria-pressed={mode === 'phonetic'}
+          title="বাংলা ফনেটিক টাইপিং"
           onClick={() => onModeChange('phonetic')}
-          className="px-2.5 sm:px-3.5 h-8 rounded-[10px] text-xs font-bangla font-semibold transition-colors cursor-pointer"
+          className="px-2.5 sm:px-3.5 h-8 rounded-[10px] text-xs font-bangla font-semibold transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2"
           style={{
             backgroundColor: mode === 'phonetic' ? theme.accentColor : 'transparent',
             color: mode === 'phonetic' ? theme.accentText : theme.keySubText,
@@ -123,20 +123,22 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           id="mode-english-btn"
           type="button"
-          role="tab"
-          aria-selected={mode === 'english'}
+          aria-label="English typing"
+          aria-pressed={mode === 'english'}
+          title="English typing (ABC)"
           onClick={() => onModeChange('english')}
-          className="px-2.5 sm:px-3.5 h-8 rounded-[10px] text-xs font-sans font-semibold transition-colors cursor-pointer"
+          className="px-2.5 sm:px-3.5 h-8 rounded-[10px] text-xs font-sans font-semibold transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2"
           style={{
             backgroundColor: mode === 'english' ? theme.accentColor : 'transparent',
             color: mode === 'english' ? theme.accentText : theme.keySubText,
           }}
         >
-          ABC
+          EN
         </button>
         <span
           className="hidden md:inline-flex items-center px-1.5 text-[10px] font-mono opacity-55 select-none"
           style={{ color: theme.keySubText }}
+          aria-hidden="true"
         >
           F12
         </span>
