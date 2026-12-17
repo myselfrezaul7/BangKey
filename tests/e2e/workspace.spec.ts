@@ -54,6 +54,13 @@ test('Windows setup explains global companion requirement and install path', asy
   await expect(companion.getByText(/-Uninstall/)).toBeVisible();
 });
 
+test('Windows voice launcher checks the base health URL before adding its launch query', async () => {
+  const launcher = await readFile('desktop/windows/Launch-BangKey.ps1', 'utf8');
+  expect(launcher).toContain("$baseUrl = 'http://127.0.0.1:3000'");
+  expect(launcher).toContain('$healthUrl = "$baseUrl/api/health"');
+  expect(launcher).toContain('if ($GlobalVoice) { $url = "$baseUrl/?bangkeyGlobalVoice=1" }');
+});
+
 test('Windows companion buffers printable letters until word commit', async () => {
   const companion = await readFile('desktop/windows/BangKey-Windows-F12.ahk', 'utf8');
   expect(companion).toContain('WordMap["ami"] := "আমি"');
